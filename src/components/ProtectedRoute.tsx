@@ -4,6 +4,8 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import Layout from '@/components/Layout';
+import { usePageAccess } from '@/hooks/usePageAccess';
+import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 
 const ExternalClientRedirect = () => {
@@ -26,18 +28,27 @@ const ExternalClientRedirect = () => {
   return <Navigate to={target} replace />;
 };
 
+const Notice = ({ title, text, action }: { title: string; text: string; action?: React.ReactNode }) => (
+  <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
+    <h1 className="text-2xl font-bold">{title}</h1>
+    <p className="text-muted-foreground">{text}</p>
+    {action}
+  </div>
+);
+
 interface ProtectedRouteProps {
   children: React.ReactNode;
 }
 
 const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
-  const { user, loading } = useAuth();
-  const { isExternalUser, loading: profileLoading } = useUserProfile();
+  const { user, loading, signOut } = useAuth();
+  const { profile, isExternalUser, loading: profileLoading } = useUserProfile();
+  const access = usePageAccess(profile);
   const location = useLocation();
 
   console.log('ProtectedRoute - loading:', loading, 'user:', user?.email || 'no user', 'path:', location.pathname);
 
-  if (loading || profileLoading) {
+  if (loading || profileLoading || (user && access.loading)) {
     console.log('ProtectedRoute: Auth loading...');
     return (
       <div className="min-h-screen bg-background flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
@@ -59,7 +70,44 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
     return <ExternalClientRedirect />;
   }
 
-  console.log('User authenticated, rendering protected content');
+  // Na dúvida não abre: sem perfil ou sem a lista de permissões, pede para tentar de novo
+  if (!profile || access.failed) {
+    return (
+      <Notice
+        title="Não foi possível verificar seu acesso"
+        text="Confira sua internet e tente de novo."
+        action={<div className="flex gap-2">
+          <Button onClick={() => (profile ? access.retry() : window.location.reload())}>Tentar de novo</Button>
+          <Button variant="outline" onClick={() => signOut()}>Sair</Button>
+        </div>}
+      />
+    );
+  }
+
+  if (!profile.is_active) {
+    return (
+      <Notice
+        title="Usuário desativado"
+        text="Seu acesso foi desativado. Fale com o administrador da cooperativa."
+        action={<Button onClick={() => signOut()}>Sair</Button>}
+      />
+    );
+  }
+
+  if (!access.canAccess(location.pathname)) {
+    const first = access.firstAllowed();
+    // Todo login cai no Dashboard: quem não pode abri-lo vai para a primeira página liberada
+    if (location.pathname === '/' && first) return <Navigate to={first} replace />;
+    return (
+      <Layout>
+        <Notice
+          title="Você não tem acesso a esta página"
+          text="Se precisar dela, peça a liberação ao administrador da cooperativa."
+        />
+      </Layout>
+    );
+  }
+
   return <Layout>{children}</Layout>;
 };
 

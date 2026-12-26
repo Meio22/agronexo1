@@ -3,6 +3,7 @@ import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from '@/comp
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { usePageAccess } from '@/hooks/usePageAccess';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { OrganizationSwitcher } from '@/components/OrganizationSwitcher';
 import { WeatherWidget } from '@/components/WeatherWidget';
@@ -25,6 +26,7 @@ const Layout = ({
     isAdmin,
     isExternalUser
   } = useUserProfile();
+  const { canAccess } = usePageAccess(profile);
   const { organizationRole } = useOrganization();
   
   const location = useLocation();
@@ -104,7 +106,7 @@ const Layout = ({
     path: '/settings'
   }];
 
-  const menuItems = isExternalUser() ? externalUserMenuItems : internalMenuItems;
+  const menuItems = isExternalUser() ? externalUserMenuItems : internalMenuItems.filter((item) => canAccess(item.path));
   const current = findNavItem(menuItems, location.pathname);
   const initials = (profile?.name ?? '').split(' ').filter(Boolean).slice(0, 2).map((n) => n[0]).join('').toUpperCase();
   const handleSignOut = async () => {

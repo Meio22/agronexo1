@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { UserProfile, useUserProfile } from '@/hooks/useUserProfile';
-import { AVAILABLE_PAGES, useUserPermissions, UserPermission } from '@/hooks/useUserPermissions';
+import { useUserPermissions, UserPermission } from '@/hooks/useUserPermissions';
+import { AVAILABLE_PAGES } from '@/lib/pagePermissions';
 import { toast } from 'sonner';
 
 interface UserPermissionsModalProps {
@@ -73,7 +74,9 @@ const UserPermissionsModal = ({ isOpen, onClose, user }: UserPermissionsModalPro
         
         <div className="space-y-4">
           <div className="text-sm text-muted-foreground">
-            Configure quais páginas este usuário pode acessar. Por padrão, todos os usuários têm acesso a todas as páginas.
+            {user.role === 'admin'
+              ? 'Este usuário é administrador e sempre acessa todas as páginas. As escolhas abaixo só valem se ele deixar de ser administrador.'
+              : 'Configure quais páginas este usuário pode acessar. Por padrão, todas ficam liberadas. A mudança vale na próxima página que ele abrir, em até 30 segundos.'}
           </div>
 
           {loading ? (
@@ -83,13 +86,15 @@ const UserPermissionsModal = ({ isOpen, onClose, user }: UserPermissionsModalPro
           ) : (
             <div className="grid gap-4">
               {AVAILABLE_PAGES.map((page) => (
-                <div key={page.route} className="flex items-center justify-between p-3 border rounded-lg">
+                <div key={page.route} className={`flex items-center justify-between p-3 border rounded-lg ${page.parent ? 'ml-6' : ''}`}>
                   <div>
                     <Label className="text-sm font-medium">{page.name}</Label>
                     <p className="text-xs text-muted-foreground">{page.route}</p>
                   </div>
                   <Switch
-                    checked={getPermissionForPage(page.route)}
+                    aria-label={page.name}
+                    checked={getPermissionForPage(page.route) && (!page.parent || getPermissionForPage(page.parent))}
+                    disabled={!!page.parent && !getPermissionForPage(page.parent)}
                     onCheckedChange={(checked) => handlePermissionChange(page.route, checked)}
                   />
                 </div>

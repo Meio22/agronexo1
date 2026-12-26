@@ -22,6 +22,7 @@ export function useUserProfile() {
   const { user } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [impersonatingUserId, setImpersonatingUserId] = useState<string | null>(null);
   const [externalUserInfo, setExternalUserInfo] = useState<ExternalUserInfo | null>(null);
 
@@ -115,6 +116,7 @@ export function useUserProfile() {
     } catch (error) {
       console.error('Error:', error);
     } finally {
+      setLoadedFor(user.id);
       setLoading(false);
     }
   };
@@ -141,55 +143,6 @@ export function useUserProfile() {
     return externalUserInfo;
   };
 
-  const hasPageAccess = async (pageRoute: string) => {
-    if (!profile || !profile.is_active) {
-      console.log('hasPageAccess: No active profile');
-      return false;
-    }
-    
-    // Se admin estiver personificando outro usuário, verificar permissões desse usuário
-    const checkUserId = impersonatingUserId || profile.user_id;
-    const isCheckingOtherUser = impersonatingUserId && impersonatingUserId !== profile.user_id;
-    
-    // Se estiver verificando outro usuário, pular verificação de admin
-    if (!isCheckingOtherUser && profile.role === 'admin') {
-      console.log('hasPageAccess: Admin user, allowing access');
-      return true;
-    }
-    
-    try {
-      const { supabase } = await import('@/integrations/supabase/client');
-      const { data, error } = await supabase
-        .from('user_permissions')
-        .select('can_access')
-        .eq('user_id', checkUserId)
-        .eq('page_route', pageRoute)
-        .maybeSingle();
-
-      console.log('hasPageAccess check:', {
-        userId: checkUserId,
-        pageRoute,
-        data,
-        error: error?.message,
-        impersonating: !!impersonatingUserId
-      });
-
-      if (error && error.code !== 'PGRST116') {
-        console.error('Error checking page access:', error);
-        return false; // Default to deny access on error
-      }
-
-      // Se não há permissão específica definida, permitir acesso (comportamento padrão)
-      // Se há permissão definida, usar o valor can_access
-      const hasAccess = data ? data.can_access : true;
-      console.log('hasPageAccess result:', hasAccess);
-      return hasAccess;
-    } catch (error) {
-      console.error('Error:', error);
-      return false; // Default to deny access on error
-    }
-  };
-
   const impersonateUser = (userId: string | null) => {
     setImpersonatingUserId(userId);
     console.log('Impersonating user:', userId);
@@ -197,11 +150,11 @@ export function useUserProfile() {
 
   return {
     profile,
-    loading,
+    // Com usuário conectado, só termina quando o perfil DELE foi buscado.
+    loading: user ? loadedFor !== user.id : loading,
     isAdmin,
     isExternalUser,
     hasAccess,
-    hasPageAccess,
     impersonateUser,
     impersonatingUserId,
     getUserContract,

@@ -12,27 +12,6 @@ export interface UserPermission {
   updated_at: string;
 }
 
-export const AVAILABLE_PAGES = [
-  { route: '/', name: 'Dashboard' },
-  { route: '/members', name: 'Membros' },
-  { route: '/production', name: 'Produção' },
-  { route: '/production-calendar', name: 'Calendário de Produção' },
-  { route: '/contracts', name: 'Contratos' },
-  { route: '/marketplace', name: 'Marketplace' },
-  { route: '/pnae-cooperativa', name: 'Radar PNAE' },
-  { route: '/delivery-points', name: 'Pontos de Entrega' },
-  { route: '/delivery-routes', name: 'Rotas de Coleta' },
-  { route: '/drivers', name: 'Motoristas' },
-  { route: '/vehicles', name: 'Veículos' },
-  { route: '/stock', name: 'Estoque' },
-  { route: '/delivery-routes-out', name: 'Rotas de Entrega' },
-  { route: '/cashflow', name: 'Fluxo de Caixa' },
-  { route: '/stores', name: 'Lojas' },
-  { route: '/app-cooperado', name: 'App do Cooperado' },
-  { route: '/monitoring', name: 'Monitoramento' },
-  { route: '/settings', name: 'Configurações' }
-];
-
 export function useUserPermissions() {
   const { user } = useAuth();
   const { profile, isAdmin } = useUserProfile();
@@ -68,28 +47,6 @@ export function useUserPermissions() {
       setLoading(false);
     }
   }, [profile]);
-
-  const hasPageAccess = async (userId: string, pageRoute: string) => {
-    try {
-      const { data, error } = await supabase
-        .from('user_permissions')
-        .select('can_access')
-        .eq('user_id', userId)
-        .eq('page_route', pageRoute)
-        .maybeSingle();
-
-      if (error && error.code !== 'PGRST116') {
-        console.error('Error checking page access:', error);
-        return true; // Default to allow access on error
-      }
-
-      // If no specific permission is set, default to true (allow access)
-      return data ? data.can_access : true;
-    } catch (error) {
-      console.error('Error:', error);
-      return true; // Default to allow access on error
-    }
-  };
 
   const setUserPagePermission = async (userId: string, pageRoute: string, canAccess: boolean) => {
     try {
@@ -141,7 +98,6 @@ export function useUserPermissions() {
   return {
     permissions,
     loading,
-    hasPageAccess,
     setUserPagePermission,
     getUserPermissions,
     refetch: fetchPermissions

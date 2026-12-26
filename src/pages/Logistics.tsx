@@ -1,4 +1,6 @@
 import React from 'react';
+import { useUserProfile } from '@/hooks/useUserProfile';
+import { usePageAccess } from '@/hooks/usePageAccess';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MapPin, Truck, User, Car, Send, Package, Building2, ClipboardList } from 'lucide-react';
 import DeliveryPoints from './DeliveryPoints';
@@ -12,6 +14,12 @@ import ClientRequestsTab from '@/components/logistics/ClientRequestsTab';
 
 
 const Logistics = () => {
+  const { profile, loading } = useUserProfile();
+  const { canAccess, loading: accessLoading } = usePageAccess(profile);
+
+  // A aba inicial depende das permissões; espera elas chegarem
+  if (loading || accessLoading) return null;
+
   return (
     <div className="space-y-6">
       <div>
@@ -21,36 +29,36 @@ const Logistics = () => {
         </p>
       </div>
 
-      <Tabs defaultValue="stock" className="w-full">
+      <Tabs defaultValue={canAccess('/stock') ? 'stock' : 'distribution-centers'} className="w-full">
         <TabsList className="flex flex-wrap h-auto gap-1">
-          <TabsTrigger value="stock" className="flex items-center gap-2">
+          {canAccess('/stock') && (<TabsTrigger value="stock" className="flex items-center gap-2">
             <Package className="h-4 w-4" />
             Estoque
-          </TabsTrigger>
+          </TabsTrigger>)}
           <TabsTrigger value="distribution-centers" className="flex items-center gap-2">
             <Building2 className="h-4 w-4" />
             Centros de Distribuição
           </TabsTrigger>
-          <TabsTrigger value="delivery-points" className="flex items-center gap-2">
+          {canAccess('/delivery-points') && (<TabsTrigger value="delivery-points" className="flex items-center gap-2">
             <MapPin className="h-4 w-4" />
             Pontos de Entrega
-          </TabsTrigger>
-          <TabsTrigger value="collection-routes" className="flex items-center gap-2">
+          </TabsTrigger>)}
+          {canAccess('/delivery-routes') && (<TabsTrigger value="collection-routes" className="flex items-center gap-2">
             <Truck className="h-4 w-4" />
             Rotas de Coleta
-          </TabsTrigger>
-          <TabsTrigger value="drivers" className="flex items-center gap-2">
+          </TabsTrigger>)}
+          {canAccess('/drivers') && (<TabsTrigger value="drivers" className="flex items-center gap-2">
             <User className="h-4 w-4" />
             Motoristas
-          </TabsTrigger>
-          <TabsTrigger value="vehicles" className="flex items-center gap-2">
+          </TabsTrigger>)}
+          {canAccess('/vehicles') && (<TabsTrigger value="vehicles" className="flex items-center gap-2">
             <Car className="h-4 w-4" />
             Veículos
-          </TabsTrigger>
-          <TabsTrigger value="delivery-routes" className="flex items-center gap-2">
+          </TabsTrigger>)}
+          {canAccess('/delivery-routes-out') && (<TabsTrigger value="delivery-routes" className="flex items-center gap-2">
             <Send className="h-4 w-4" />
             Rotas de Entrega
-          </TabsTrigger>
+          </TabsTrigger>)}
           <TabsTrigger value="client-requests" className="flex items-center gap-2">
             <ClipboardList className="h-4 w-4" />
             Pedidos de Clientes
@@ -58,27 +66,27 @@ const Logistics = () => {
         </TabsList>
 
 
-        <TabsContent value="stock">
+        {canAccess('/stock') && (<TabsContent value="stock">
           <Stock />
-        </TabsContent>
+        </TabsContent>)}
         <TabsContent value="distribution-centers">
           <DistributionCenters />
         </TabsContent>
-        <TabsContent value="delivery-points">
+        {canAccess('/delivery-points') && (<TabsContent value="delivery-points">
           <DeliveryPoints />
-        </TabsContent>
-        <TabsContent value="collection-routes">
+        </TabsContent>)}
+        {canAccess('/delivery-routes') && (<TabsContent value="collection-routes">
           <DeliveryRoutes />
-        </TabsContent>
-        <TabsContent value="drivers">
+        </TabsContent>)}
+        {canAccess('/drivers') && (<TabsContent value="drivers">
           <Drivers />
-        </TabsContent>
-        <TabsContent value="vehicles">
+        </TabsContent>)}
+        {canAccess('/vehicles') && (<TabsContent value="vehicles">
           <Vehicles />
-        </TabsContent>
-        <TabsContent value="delivery-routes">
+        </TabsContent>)}
+        {canAccess('/delivery-routes-out') && (<TabsContent value="delivery-routes">
           <DeliveryRoutesOut />
-        </TabsContent>
+        </TabsContent>)}
         <TabsContent value="client-requests">
           <ClientRequestsTab />
         </TabsContent>
