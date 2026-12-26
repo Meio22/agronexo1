@@ -1,0 +1,183 @@
+#lovable-badge {
+  display: none !important;
+}
+
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+
+  /* Page title band (prototype "faixa petróleo"): the first header block of each page inside the app shell */
+  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) {
+    position: relative;
+    overflow: hidden;
+    margin: -1.5rem -1.5rem 0;
+    padding: 0.5rem 1.5rem 1.75rem;
+    background-color: hsl(var(--band));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 150'%3E%3Cpath d='M340 34 C 250 40, 210 120, 120 118 S 30 150, 10 150' fill='none' stroke='%23F6AA42' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right bottom;
+    background-size: 340px 150px;
+    color: hsl(var(--band-foreground));
+  }
+  @media (min-width: 768px) {
+    .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) { margin-left: -2rem; margin-right: -2rem; padding-left: 2rem; padding-right: 2rem; }
+  }
+  @media (max-width: 1000px) {
+    .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) { background-image: none; }
+  }
+  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) h1 { color: hsl(var(--band-foreground)); font-size: 2rem; line-height: 1.15; font-weight: 700; }
+  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) h1 + p,
+  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) > p,
+  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) > div > p { color: hsl(var(--band-muted)); }
+  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) svg.lucide { color: hsl(var(--warning)); }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .pill { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-2 pr-2.5 text-[12.5px] font-normal text-foreground; }
+  .pill::before { content: ""; @apply h-2 w-2 rounded-full; background: hsl(var(--dot, var(--muted-foreground))); }
+}
+
+@layer base {
+  body { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline-color: hsl(var(--warning)); }
+
+  :root {
+    --band: 187 64% 21%;
+    --band-2: 186 66% 17%;
+    --band-foreground: 0 0% 100%;
+    --band-muted: 185 25% 80%;
+    --violeta: 315 98% 33%;
+    --limao: 78 83% 67%;
+    --ocre: 36 79% 38%;
+    --success: 163 63% 32%;
+    --success-soft: 157 37% 90%;
+    --warning: 35 91% 61%;
+    --warning-soft: 41 88% 91%;
+    --danger: 14 86% 56%;
+    --danger-soft: 15 79% 92%;
+    --info-soft: 186 24% 91%;
+    --neutral-soft: 40 16% 91%;
+    --cta: 35 91% 61%;
+    --cta-foreground: 187 64% 12%;
+    --success: 163 63% 32%;
+    --warning: 35 91% 61%;
+    --background: 40 14% 94%;
+    --foreground: 60 1% 23%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 60 1% 23%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 60 1% 23%;
+
+    --primary: 187 64% 21%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 35 91% 61%;
+    --secondary-foreground: 187 64% 12%;
+
+    --muted: 40 18% 90%;
+    --muted-foreground: 45 2% 41%;
+
+    --accent: 162 78% 39%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 14 86% 56%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 38 18% 86%;
+    --input: 38 18% 86%;
+    --ring: 35 91% 61%;
+
+    --radius: 0.5rem;
+
+    --sidebar-background: 187 64% 21%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 35 91% 61%;
+    --sidebar-primary-foreground: 187 64% 21%;
+    --sidebar-accent: 186 66% 17%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 186 66% 17%;
+    --sidebar-ring: 35 91% 61%;
+
+    /* Custom gradient colors */
+    --gradient-from: 187 64% 21%;
+    --gradient-to: 35 91% 61%;
+  }
+
+  .dark {
+    --success-soft: 167 46% 17%;
+    --warning-soft: 40 32% 18%;
+    --danger-soft: 15 33% 20%;
+    --info-soft: 186 54% 20%;
+    --neutral-soft: 186 54% 19%;
+    --background: 188 62% 11%;
+    --foreground: 180 20% 94%;
+
+    --card: 187 60% 15%;
+    --card-foreground: 180 20% 94%;
+
+    --popover: 187 60% 15%;
+    --popover-foreground: 180 20% 94%;
+
+    --primary: 35 91% 61%;
+    --primary-foreground: 187 64% 12%;
+
+    --secondary: 35 91% 61%;
+    --secondary-foreground: 187 64% 12%;
+
+    --muted: 187 62% 13%;
+    --muted-foreground: 184 18% 72%;
+
+    --accent: 162 78% 39%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 14 86% 56%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 186 48% 23%;
+    --input: 186 48% 23%;
+    --ring: 35 91% 61%;
+    
+    --sidebar-background: 187 64% 21%;
+    --sidebar-foreground: 184 22% 90%;
+    --sidebar-primary: 35 91% 61%;
+    --sidebar-primary-foreground: 187 64% 12%;
+    --sidebar-accent: 186 66% 17%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 186 66% 17%;
+    --sidebar-ring: 35 91% 61%;
+
+    /* Custom gradient colors for dark mode */
+    --gradient-from: 187 64% 21%;
+    --gradient-to: 35 91% 61%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  .bg-gradient-primary {
+    background: linear-gradient(135deg, hsl(var(--gradient-from)), hsl(var(--gradient-to)));
+  }
+  
+  .bg-gradient-primary-soft {
+    background: linear-gradient(135deg, hsl(var(--gradient-from) / 0.1), hsl(var(--gradient-to) / 0.1));
+  }
+  
+  .text-gradient {
+    background: linear-gradient(135deg, hsl(var(--gradient-from)), hsl(var(--gradient-to)));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+}
