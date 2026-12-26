@@ -39,6 +39,7 @@ const MemberFormWizard = ({ member, onSubmit, onCancel, isLoading }: MemberFormW
     phone: member?.phone || '',
     whatsapp: member?.whatsapp || '',
     caf_dap_number: member?.caf_dap_number || '',
+    caf_valid_until: member?.caf_valid_until || '',
     member_type: member?.member_type || 'cooperado',
     status: member?.status || 'active',
     is_member: member?.is_member ?? true,

@@ -1,6 +1,6 @@
 import { usePagination } from '@/hooks/usePagination';
 import { TablePagination } from '@/components/ui/TablePagination';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +18,15 @@ import ExportButtons from '@/components/ExportButtons';
 import MembersMap from '@/components/MembersMap';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { formatDateBR } from '@/utils/dateUtils';
+import { useMemberExtras } from '@/hooks/useMemberExtras';
+import { todaySaoPaulo } from '@/lib/contractInForce';
+import { KpiCard } from '@/components/ui/KpiCard';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { ColumnSelectFilter, ColumnTextFilter } from '@/components/ui/ColumnFilter';
+import {
+  APP_LABELS, AREA_RANGES, CAF_TO_FIX, EMPTY_FILTERS, NONE, POSSESSION_LABELS, appStatus, areaText, cafStatus,
+  matchesFilters, possessionKey, possessionLabel, type AppCode, type MemberFilters,
+} from '@/lib/memberList';
 
 interface MemberOrg {
   id: string;
@@ -27,7 +36,9 @@ interface MemberOrg {
 const Members = () => {
   const { organizationId, loading: orgLoading } = useOrganizationQuery();
   const [members, setMembers] = useState<Member[]>([]);
-  const [filteredMembers, setFilteredMembers] = useState<Member[]>([]);
+  const [filters, setFilters] = useState<MemberFilters>(EMPTY_FILTERS);
+  const { extras, failed: extrasFailed, refetch: refetchExtras } = useMemberExtras(organizationId);
+  const today = todaySaoPaulo();
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
@@ -48,9 +59,16 @@ const Members = () => {
     }
   }, [organizationId]);
 
-  useEffect(() => {
-    filterMembers();
-  }, [members, searchTerm, activeTab, activeOrgFilter]);
+  const filteredMembers = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return members.filter((m) => {
+      if ((activeTab === 'active' || activeTab === 'inactive') && m.status !== activeTab) return false;
+      if (activeTab === 'active' && activeOrgFilter !== 'all' &&
+        (activeOrgFilter === 'sem-org' ? !!m.organization_ref_id : m.organization_ref_id !== activeOrgFilter)) return false;
+      if (q && ![m.name, m.email, m.cpf, m.phone].some((v) => v?.toLowerCase().includes(q))) return false;
+      return matchesFilters(m, extras, filters, today);
+    });
+  }, [members, searchTerm, activeTab, activeOrgFilter, extras, filters, today]);
 
   const fetchMemberOrgs = async () => {
     if (!organizationId) return;
@@ -91,42 +109,6 @@ const Members = () => {
         variant: 'destructive'
       });
     }
-  };
-
-  const filterMembers = () => {
-    let filtered = members;
-
-    // Filter by tab
-    switch (activeTab) {
-      case 'active':
-        filtered = filtered.filter(m => m.status === 'active');
-        // Apply org sub-filter
-        if (activeOrgFilter !== 'all') {
-          if (activeOrgFilter === 'sem-org') {
-            filtered = filtered.filter(m => !m.organization_ref_id);
-          } else {
-            filtered = filtered.filter(m => m.organization_ref_id === activeOrgFilter);
-          }
-        }
-        break;
-      case 'inactive':
-        filtered = filtered.filter(m => m.status === 'inactive');
-        break;
-      case 'all':
-        break;
-    }
-
-    // Filter by search term
-    if (searchTerm) {
-      filtered = filtered.filter(member =>
-        member.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        member.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        member.cpf?.includes(searchTerm) ||
-        member.phone?.includes(searchTerm)
-      );
-    }
-
-    setFilteredMembers(filtered);
   };
 
   const checkMemberDependencies = async (memberId: string) => {
@@ -349,6 +331,11 @@ const Members = () => {
       } = memberData;
 
       let memberId = memberOnlyData.id;
+
+      // Antes da migração da validade da CAF a coluna não existe: sem data preenchida, não a envia
+      if (!memberOnlyData.caf_valid_until && !members.some((m) => 'caf_valid_until' in m)) {
+        delete memberOnlyData.caf_valid_until;
+      }
 
       if (editingMember) {
         // Update existing member - clean up empty strings to null
@@ -579,6 +566,7 @@ const Members = () => {
       });
 
       fetchMembers();
+      refetchExtras();
       setShowForm(false);
       setEditingMember(null);
     } catch (error) {
@@ -587,6 +575,9 @@ const Members = () => {
       let errorMessage = 'Erro ao salvar membro';
       if (error instanceof Error) {
         errorMessage = error.message;
+      }
+      if ((error as any)?.code === 'PGRST204' && String((error as any)?.message).includes('caf_valid_until')) {
+        errorMessage = 'O banco ainda não tem o campo Validade da CAF. Deixe-o vazio ou peça a atualização do banco.';
       }
       
       toast({
@@ -640,41 +631,120 @@ const Members = () => {
   const activeMembers = members.filter(m => m.status === 'active');
   const inactiveMembers = members.filter(m => m.status === 'inactive');
 
+  const setFilter = (key: keyof MemberFilters) => (value: string) => setFilters((f) => ({ ...f, [key]: value }));
+  const hasFilters = !!searchTerm || Object.values(filters).some(Boolean);
+  const clearFilters = () => { setFilters(EMPTY_FILTERS); setSearchTerm(''); };
+
+  // O número do indicador é o da lista que ele abre: membros ativos, sem outros filtros
+  const kpi = (filter: Partial<MemberFilters>) => {
+    const target = { ...EMPTY_FILTERS, ...filter };
+    return {
+      value: activeMembers.filter((m) => matchesFilters(m, extras, target, today)).length,
+      active: activeTab === 'active' && activeOrgFilter === 'all' && !searchTerm &&
+        (Object.keys(target) as (keyof MemberFilters)[]).every((k) => target[k] === filters[k]),
+      onClick: () => { setActiveTab('active'); setActiveOrgFilter('all'); setSearchTerm(''); setFilters(target); },
+    };
+  };
+
+  const sorted = (values: (string | null | undefined)[]) =>
+    [...new Set(values.filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const projectOptions = sorted(members.map((m) => m.projects?.name)).map((n): [string, string] => [n, n]);
+  const productOptions = sorted([...(extras?.products.values() ?? [])].flat()).map((n): [string, string] => [n, n]);
+  // Inclui valores digitados no app que não estão na lista padrão
+  const possessionOptions = Object.entries({
+    ...Object.fromEntries([...(extras?.land.values() ?? [])].filter((l) => l.possession_type?.trim())
+      .map((l) => [possessionKey(l.possession_type), possessionLabel(l.possession_type)])),
+    ...POSSESSION_LABELS,
+  });
+  const pending = extrasFailed ? '?' : '…';
+
   const renderMembersTable = (_membersList: Member[]) => (
     <>
-    <Table>
+    {hasFilters && (
+      <div className="flex items-center gap-3 pb-3 text-sm text-muted-foreground" role="status">
+        <span>{filteredMembers.length} {filteredMembers.length === 1 ? 'membro encontrado' : 'membros encontrados'}</span>
+        <Button variant="outline" size="sm" onClick={clearFilters}>Limpar filtros</Button>
+      </div>
+    )}
+    <Table className="[&_td]:px-2 [&_th]:px-2">
       <TableHeader>
         <TableRow>
           <TableHead>Matrícula</TableHead>
-          <TableHead>Nome</TableHead>
-          <TableHead>Email</TableHead>
-          <TableHead>Telefone</TableHead>
-          <TableHead>Comunidade</TableHead>
+          <TableHead>Nome e propriedade</TableHead>
+          <TableHead>Contato</TableHead>
+          <TableHead>Comunidade e cidade</TableHead>
           <TableHead>Projeto</TableHead>
-          <TableHead>Cidade</TableHead>
+          <TableHead>Posse</TableHead>
+          <TableHead>Área cultivada</TableHead>
+          <TableHead>Produz</TableHead>
+          <TableHead>CAF</TableHead>
+          <TableHead>App</TableHead>
           <TableHead>Data de Cadastro</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Ações</TableHead>
+          <TableHead className="sticky right-0 bg-card">Ações</TableHead>
+        </TableRow>
+        <TableRow className="hover:bg-transparent [&>th]:h-auto [&>th]:px-1 [&>th]:pb-2 [&>th]:align-top">
+          <TableHead><ColumnTextFilter label="matrícula" placeholder="Nº" value={filters.registration} onChange={setFilter('registration')} className="min-w-16" /></TableHead>
+          <TableHead><ColumnTextFilter label="nome ou propriedade" placeholder="Nome ou propriedade" value={filters.name} onChange={setFilter('name')} className="min-w-40" /></TableHead>
+          <TableHead><ColumnTextFilter label="contato" placeholder="E-mail ou telefone" value={filters.contact} onChange={setFilter('contact')} className="min-w-36" /></TableHead>
+          <TableHead><ColumnTextFilter label="comunidade ou cidade" placeholder="Comunidade ou cidade" value={filters.place} onChange={setFilter('place')} className="min-w-36" /></TableHead>
+          <TableHead><ColumnSelectFilter label="projeto" value={filters.project} onChange={setFilter('project')} className="min-w-28" options={[[NONE, 'Sem projeto'], ...projectOptions]} /></TableHead>
+          <TableHead><ColumnSelectFilter label="posse" value={filters.possession} onChange={setFilter('possession')} className="min-w-28" options={[[NONE, 'Não informada'], ...possessionOptions]} /></TableHead>
+          <TableHead><ColumnSelectFilter label="área cultivada" value={filters.area} onChange={setFilter('area')} className="min-w-28" options={[[NONE, 'Não informada'], ...Object.entries(AREA_RANGES).map(([k, r]): [string, string] => [k, r.label])]} /></TableHead>
+          <TableHead><ColumnSelectFilter label="produto" value={filters.product} onChange={setFilter('product')} className="min-w-32" options={[[NONE, 'Sem produção'], ...productOptions]} /></TableHead>
+          <TableHead><ColumnSelectFilter label="CAF" value={filters.caf} onChange={setFilter('caf')} className="min-w-32" options={[[CAF_TO_FIX, 'A regularizar'], ['ok', 'Ativa'], ['vence', 'Vence em 60 dias'], ['vencida', 'Vencida'], ['sem_numero', 'Sem CAF'], ['sem_validade', 'Validade não informada']]} /></TableHead>
+          <TableHead><ColumnSelectFilter label="uso do app" value={filters.app} onChange={setFilter('app')} className="min-w-28" options={Object.entries(APP_LABELS)} /></TableHead>
+          <TableHead />
+          <TableHead>{activeTab === 'all' && <ColumnSelectFilter label="status" value={filters.status} onChange={setFilter('status')} className="min-w-24" options={[['active', 'Ativo'], ['inactive', 'Inativo'], ['pending', 'Pendente']]} />}</TableHead>
+          <TableHead className="sticky right-0 bg-card" />
         </TableRow>
       </TableHeader>
       <TableBody>
-        {pgMembers.items.map((member) => (
+        {pgMembers.items.length === 0 && (
+          <TableRow>
+            <TableCell colSpan={13} className="py-8 text-center text-muted-foreground">
+              {hasFilters ? 'Nenhum membro com estes filtros.' : 'Nenhum membro nesta lista.'}
+            </TableCell>
+          </TableRow>
+        )}
+        {pgMembers.items.map((member) => {
+          const land = extras?.land.get(member.id);
+          const products = extras?.products.get(member.id) ?? [];
+          const caf = cafStatus(member, today);
+          const app: AppCode = appStatus(member);
+          return (
           <TableRow key={member.id}>
-            <TableCell className="text-muted-foreground">{(member as any).registration_number || '-'}</TableCell>
-            <TableCell className="font-medium">{member.name}</TableCell>
-            <TableCell>{member.email}</TableCell>
-            <TableCell>{member.phone || '-'}</TableCell>
-            <TableCell>{member.communities?.name || '-'}</TableCell>
+            <TableCell className="text-muted-foreground">{member.registration_number || '-'}</TableCell>
+            <TableCell className="min-w-52 font-medium">
+              {member.name}
+              {land?.property_name && <div className="text-xs font-normal text-muted-foreground">{land.property_name}</div>}
+            </TableCell>
+            <TableCell>
+              {member.phone || member.whatsapp || '-'}
+              {member.email && <div className="text-xs text-muted-foreground">{member.email}</div>}
+            </TableCell>
+            <TableCell>
+              {member.communities?.name || '-'}
+              {member.city && <div className="text-xs text-muted-foreground">{member.city}</div>}
+            </TableCell>
             <TableCell>{member.projects?.name || '-'}</TableCell>
-            <TableCell>{member.city || '-'}</TableCell>
+            <TableCell>{extras ? possessionLabel(land?.possession_type) || '-' : pending}</TableCell>
+            <TableCell className="whitespace-nowrap">{extras ? areaText(land) || '-' : pending}</TableCell>
+            <TableCell className="min-w-36" title={products.join(', ')}>
+              {!extras ? pending : products.length === 0 ? '-' : (
+                <>{products.slice(0, 2).join(', ')}{products.length > 2 && <span className="text-muted-foreground"> e mais {products.length - 2}</span>}</>
+              )}
+            </TableCell>
+            <TableCell><StatusPill tone={caf.tone}>{caf.label}</StatusPill></TableCell>
+            <TableCell><StatusPill tone={app === 'usa' ? 'ok' : app === 'criado' ? 'warn' : 'neutral'}>{APP_LABELS[app]}</StatusPill></TableCell>
             <TableCell>{formatDateBR(member.registration_date)}</TableCell>
             <TableCell>
               <span className={`px-2 py-1 rounded-full text-xs ${getStatusColor(member.status)}`}>
                 {getStatusText(member.status)}
               </span>
             </TableCell>
-            <TableCell>
-              <div className="flex space-x-2">
+            <TableCell className="sticky right-0 bg-card">
+              <div className="flex space-x-1">
                 <Button variant="outline" size="sm" onClick={() => handleViewDetails(member)}>
                   <Eye className="h-4 w-4" />
                 </Button>
@@ -726,7 +796,8 @@ const Members = () => {
               </div>
             </TableCell>
           </TableRow>
-        ))}
+          );
+        })}
       </TableBody>
     </Table>
 <TablePagination {...pgMembers} />
@@ -735,11 +806,23 @@ const Members = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Gestão de Membros</h1>
         <div className="flex space-x-2">
           <ExportButtons
-            data={filteredMembers}
+            data={filteredMembers.map((m) => {
+              const land = extras?.land.get(m.id);
+              return {
+                ...m,
+                _propriedade: land?.property_name ?? '',
+                _posse: possessionLabel(land?.possession_type),
+                _area: areaText(land),
+                _produz: (extras?.products.get(m.id) ?? []).join(', '),
+                _caf: cafStatus(m, today).label,
+                _app: APP_LABELS[appStatus(m)],
+              };
+            })}
+            disabled={!extras && !extrasFailed}
             exportOptions={{
               title: 'Relatório Completo de Membros',
               filename: `membros-completo-${new Date().toISOString().split('T')[0]}`,
@@ -762,6 +845,12 @@ const Members = () => {
                   { header: 'Comunidade', dataKey: 'communities.name', width: 20 },
                   { header: 'Projeto', dataKey: 'projects.name', width: 20 },
                   { header: 'CAF/DAP', dataKey: 'caf_dap_number', width: 15 },
+                  { header: 'Situação da CAF', dataKey: '_caf', width: 22 },
+                  { header: 'Propriedade', dataKey: '_propriedade', width: 25 },
+                  { header: 'Posse', dataKey: '_posse', width: 15 },
+                  { header: 'Área cultivada', dataKey: '_area', width: 15 },
+                  { header: 'Produz', dataKey: '_produz', width: 40 },
+                  { header: 'App do Cooperado', dataKey: '_app', width: 15 },
                   { header: 'Banco', dataKey: 'bank_name', width: 20 },
                   { header: 'Código do Banco', dataKey: 'bank_code', width: 12 },
                   { header: 'Agência', dataKey: 'branch', width: 12 },
@@ -782,6 +871,19 @@ const Members = () => {
             </Button>
           </div>
         </div>
+
+        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
+          <KpiCard label="Membros ativos" detail="ver todos" {...kpi({})} />
+          <KpiCard label="CAF a regularizar" detail="sem CAF, vencida ou vence em 60 dias" {...kpi({ caf: CAF_TO_FIX })} />
+          <KpiCard label="Sem produção" detail={`sem previsão em ${today.slice(0, 4)} nem produção em 12 meses`} disabled={!extras} {...kpi({ product: NONE })} {...(!extras && { value: pending })} />
+          <KpiCard label="Sem acesso ao app" detail="ainda não têm senha" {...kpi({ app: 'sem' })} />
+        </div>
+        {extrasFailed && (
+          <div role="alert" className="flex items-center gap-3 rounded-lg border p-3 text-sm">
+            Não foi possível carregar posse, área e produção.
+            <Button variant="outline" size="sm" onClick={refetchExtras}>Tentar de novo</Button>
+          </div>
+        )}
 
         <div className="flex items-center space-x-2">
           <Search className="h-4 w-4 text-gray-400" />

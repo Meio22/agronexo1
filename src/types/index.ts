@@ -16,6 +16,9 @@ export interface Member {
   mother_name?: string;
   marital_status?: string;
   caf_dap_number?: string;
+  caf_valid_until?: string | null;
+  app_last_login_at?: string | null;
+  app_password_set_at?: string | null;
   community_id?: string;
   project_id?: string;
   is_member?: boolean;

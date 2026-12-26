@@ -3335,6 +3335,7 @@ export type Database = {
           birth_date: string | null
           branch: string | null
           caf_dap_number: string | null
+          caf_valid_until: string | null
           city: string | null
           community_id: string | null
           cpf: string | null
@@ -3384,6 +3385,7 @@ export type Database = {
           birth_date?: string | null
           branch?: string | null
           caf_dap_number?: string | null
+          caf_valid_until?: string | null
           city?: string | null
           community_id?: string | null
           cpf?: string | null
@@ -3432,6 +3434,7 @@ export type Database = {
           birth_date?: string | null
           branch?: string | null
           caf_dap_number?: string | null
+          caf_valid_until?: string | null
           city?: string | null
           community_id?: string | null
           cpf?: string | null

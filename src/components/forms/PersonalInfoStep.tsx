@@ -308,6 +308,10 @@ const PersonalInfoStep = ({ formData, updateFormData }: PersonalInfoStepProps) =
           <Input id="caf_dap_number" value={formData.caf_dap_number} onChange={(e) => handleChange('caf_dap_number', e.target.value)} placeholder="Ex: 12345678901234" />
         </div>
         <div>
+          <Label htmlFor="caf_valid_until">Validade da CAF/DAP</Label>
+          <Input id="caf_valid_until" type="date" value={formData.caf_valid_until} onChange={(e) => handleChange('caf_valid_until', e.target.value)} />
+        </div>
+        <div>
           <Label htmlFor="rg">RG</Label>
           <Input id="rg" value={formData.rg} onChange={(e) => handleChange('rg', e.target.value)} />
         </div>

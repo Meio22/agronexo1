@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { User, MapPin, Phone, Mail, Briefcase, Home, DollarSign, Download, Users, Heart, IdCard } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Member } from '@/types';
+import { dateOnlyBR } from '@/lib/memberList';
 import { formatDateForDisplay, formatCurrencyBR } from '@/utils/dateUtils';
 import { numberToWordsBRL } from '@/utils/numberUtils';
 import CooperativeQuotaPayments from './CooperativeQuotaPayments';
@@ -252,6 +253,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }: MemberDetailsModalProps
         { label: 'Telefone:', value: member.phone || 'Não informado' },
         { label: 'WhatsApp:', value: member.whatsapp || 'Não informado' },
         { label: 'CAF/DAP:', value: member.caf_dap_number || 'Não informado' },
+        { label: 'Validade da CAF:', value: member.caf_valid_until ? dateOnlyBR(member.caf_valid_until) : 'Não informado' },
       ]);
 
       // Spouse
@@ -621,6 +623,10 @@ const MemberDetailsModal = ({ isOpen, onClose, member }: MemberDetailsModalProps
                   <div>
                     <label className="text-sm font-medium text-muted-foreground">CAF/DAP</label>
                     <p className="font-medium">{member.caf_dap_number || 'Não informado'}</p>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-muted-foreground">Validade da CAF</label>
+                    <p className="font-medium">{member.caf_valid_until ? dateOnlyBR(member.caf_valid_until) : 'Não informado'}</p>
                   </div>
                 </div>
 
