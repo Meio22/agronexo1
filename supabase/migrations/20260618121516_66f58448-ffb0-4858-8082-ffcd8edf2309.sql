@@ -1,0 +1,1 @@
+ALTER TABLE public.purchase_campaigns ADD COLUMN IF NOT EXISTS min_total_quantity numeric;

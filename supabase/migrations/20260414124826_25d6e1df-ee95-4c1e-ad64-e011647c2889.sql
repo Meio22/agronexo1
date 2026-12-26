@@ -1,0 +1,5 @@
+ALTER TABLE public.whatsapp_instances
+DROP CONSTRAINT whatsapp_instances_organization_id_key;
+
+ALTER TABLE public.whatsapp_instances
+ADD CONSTRAINT whatsapp_instances_org_type_key UNIQUE (organization_id, instance_type);

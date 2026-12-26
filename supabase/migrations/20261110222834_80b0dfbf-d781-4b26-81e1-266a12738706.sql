@@ -1,0 +1,1 @@
+ALTER TABLE public.radar_fontes ADD COLUMN IF NOT EXISTS url_efetiva text, ADD COLUMN IF NOT EXISTS ultimo_resultado integer;

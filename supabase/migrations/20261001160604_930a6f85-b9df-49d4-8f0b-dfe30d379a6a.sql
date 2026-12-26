@@ -1,0 +1,1 @@
+UPDATE public.user_organizations SET role='admin', updated_at=now() WHERE user_id='50426094-8a79-42b3-bbcf-bd279f83abe4' AND organization_id='a1587ecc-3608-44f5-8885-9310934c97d6';

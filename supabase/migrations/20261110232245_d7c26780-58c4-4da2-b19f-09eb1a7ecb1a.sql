@@ -1,0 +1,2 @@
+ALTER TABLE public.radar_fontes ADD COLUMN IF NOT EXISTS ultima_leitura_ok timestamptz;
+UPDATE public.radar_fontes SET ultima_leitura_ok = ultima_verificacao WHERE ultimo_status ILIKE 'funcionando%' OR ultimo_status ILIKE '%sem chamadas%';

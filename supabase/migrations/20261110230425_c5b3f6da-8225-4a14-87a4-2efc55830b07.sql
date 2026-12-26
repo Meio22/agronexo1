@@ -1,0 +1,1 @@
+alter table public.radar_fontes add column if not exists ultimo_id_lido integer;

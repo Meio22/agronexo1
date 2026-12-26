@@ -1,0 +1,1 @@
+ALTER TABLE public.organizations ADD COLUMN IF NOT EXISTS zip_code text, ADD COLUMN IF NOT EXISTS legal_rep_name text, ADD COLUMN IF NOT EXISTS legal_rep_cpf text, ADD COLUMN IF NOT EXISTS bank_name text, ADD COLUMN IF NOT EXISTS bank_branch text, ADD COLUMN IF NOT EXISTS bank_account text;

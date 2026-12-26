@@ -1,0 +1,1 @@
+UPDATE public.chatbot_agents SET model = 'openai/gpt-5-mini' WHERE agent_type = 'comercial' AND model IN ('gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o');
