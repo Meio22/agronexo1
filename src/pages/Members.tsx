@@ -681,7 +681,7 @@ const Members = () => {
           <TableHead>App</TableHead>
           <TableHead>Data de Cadastro</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead className="sticky right-0 bg-card">Ações</TableHead>
+          <TableHead className="bg-card md:sticky md:right-0">Ações</TableHead>
         </TableRow>
         <TableRow className="hover:bg-transparent [&>th]:h-auto [&>th]:px-1 [&>th]:pb-2 [&>th]:align-top">
           <TableHead><ColumnTextFilter label="matrícula" placeholder="Nº" value={filters.registration} onChange={setFilter('registration')} className="min-w-16" /></TableHead>
@@ -696,7 +696,7 @@ const Members = () => {
           <TableHead><ColumnSelectFilter label="uso do app" value={filters.app} onChange={setFilter('app')} className="min-w-28" options={Object.entries(APP_LABELS)} /></TableHead>
           <TableHead />
           <TableHead>{activeTab === 'all' && <ColumnSelectFilter label="status" value={filters.status} onChange={setFilter('status')} className="min-w-24" options={[['active', 'Ativo'], ['inactive', 'Inativo'], ['pending', 'Pendente']]} />}</TableHead>
-          <TableHead className="sticky right-0 bg-card" />
+          <TableHead className="bg-card md:sticky md:right-0" />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -743,7 +743,7 @@ const Members = () => {
                 {getStatusText(member.status)}
               </span>
             </TableCell>
-            <TableCell className="sticky right-0 bg-card">
+            <TableCell className="bg-card md:sticky md:right-0">
               <div className="flex space-x-1">
                 <Button variant="outline" size="sm" onClick={() => handleViewDetails(member)}>
                   <Eye className="h-4 w-4" />
