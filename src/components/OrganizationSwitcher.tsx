@@ -29,9 +29,9 @@ export const OrganizationSwitcher = () => {
   // If user has only one organization, just show the name
   if (userOrganizations.length === 1) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2 text-sm font-medium">
-        <Building2 className="h-4 w-4 text-muted-foreground" />
-        <span className="truncate max-w-[150px]">
+      <div className="flex min-w-0 items-center gap-2 py-2 text-sm font-medium leading-tight sm:px-3">
+        <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 break-words">
           {currentOrganization?.name}
         </span>
       </div>
@@ -43,10 +43,12 @@ export const OrganizationSwitcher = () => {
       value={currentOrganization?.id}
       onValueChange={switchOrganization}
     >
-      <SelectTrigger className="w-[180px] border-none bg-transparent hover:bg-accent">
-        <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-muted-foreground" />
-          <SelectValue placeholder="Selecionar cooperativa" />
+      <SelectTrigger className="h-auto min-h-10 w-auto min-w-0 gap-2 border-none bg-transparent px-0 text-left leading-tight hover:bg-accent sm:px-3 [&>svg]:shrink-0">
+        <div className="flex min-w-0 items-center gap-2">
+          <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 break-words">
+            <SelectValue placeholder="Selecionar cooperativa">{currentOrganization?.name}</SelectValue>
+          </span>
         </div>
       </SelectTrigger>
       <SelectContent>

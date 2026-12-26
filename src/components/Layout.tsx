@@ -151,12 +151,12 @@ const Layout = ({
 
         <div className="flex-1 overflow-auto bg-background">
           <header className="sticky top-0 z-20 bg-band text-band-foreground">
-            <div className="flex h-16 items-center gap-3 px-4 md:px-8">
+            <div className="flex min-h-16 items-center gap-3 px-4 py-1 md:px-8">
               <SidebarTrigger className="text-band-foreground hover:bg-band-2 hover:text-band-foreground" />
               <p className="truncate text-[13.5px] text-band-muted">
                 {current ? <>{current.group} / <b className="text-band-foreground">{current.item.label}</b></> : null}
               </p>
-              <div className="ml-auto flex items-center gap-3">
+              <div className="ml-auto flex min-w-0 items-center gap-3">
                 <WeatherWidget />
                 <OrganizationSwitcher />
                 <div className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-warning text-[13px] font-bold text-band" aria-label={profile?.name ?? undefined}>
