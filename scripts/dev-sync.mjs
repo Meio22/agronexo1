@@ -1,0 +1,73 @@
+// Abre o preview local e baixa as mudanças do GitHub automaticamente.
+// Uso: npm run dev:sync
+import { spawn, execFile, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
+
+const INTERVAL_MS = Number(process.env.SYNC_INTERVAL_MS) || 10_000;
+const run = promisify(execFile);
+const git = async (...args) =>
+  (await run("git", args, { env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, timeout: 60_000 })).stdout.trim();
+const log = (msg) => console.log(`[sync ${new Date().toLocaleTimeString("pt-BR")}] ${msg}`);
+
+let vite;
+let closing = false;
+let lastError = "";
+
+const startVite = () => {
+  const child = spawn(process.execPath, ["node_modules/vite/bin/vite.js", ...process.argv.slice(2)], { stdio: "inherit" });
+  vite = child;
+  child.on("exit", (code) => {
+    // Só encerra tudo se o Vite parou sozinho, não durante uma reinstalação.
+    if (vite === child && !closing) process.exit(code ?? 1);
+  });
+};
+
+const stopVite = () =>
+  new Promise((resolve) => {
+    const child = vite;
+    vite = undefined;
+    if (!child || child.exitCode !== null) return resolve();
+    child.once("exit", resolve);
+    child.kill();
+  });
+
+const sync = async () => {
+  try {
+    const before = await git("rev-parse", "HEAD");
+    await git("pull", "--ff-only", "--quiet");
+    const after = await git("rev-parse", "HEAD");
+    if (lastError) log("Conexão com o GitHub normalizada.");
+    lastError = "";
+    if (before === after) return;
+
+    log(`Mudanças baixadas: ${await git("log", "-1", "--format=%s")}`);
+    const changed = (await git("diff", "--name-only", before, after)).split("\n");
+    if (changed.includes("package.json") || changed.includes("package-lock.json")) {
+      log("As dependências mudaram. Reinstalando...");
+      await stopVite();
+      const result = spawnSync("npm ci --no-audit --no-fund", { stdio: "inherit", shell: true });
+      if (result.status !== 0) log("A instalação falhou. Pare com Ctrl + C e rode: npm install");
+      startVite();
+    }
+  } catch (error) {
+    const message = (error.stderr || error.message).trim();
+    // Mostra cada erro uma vez só, sem repetir a cada tentativa.
+    if (message !== lastError) log(`Não consegui baixar as mudanças; vou tentar de novo.\n${message}`);
+    lastError = message;
+  }
+};
+
+const shutdown = () => {
+  closing = true;
+  vite?.kill();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+startVite();
+log(`Verificando o GitHub a cada ${INTERVAL_MS / 1000} segundos. Para encerrar: Ctrl + C`);
+while (!closing) {
+  await sync();
+  await new Promise((resolve) => setTimeout(resolve, INTERVAL_MS));
+}
