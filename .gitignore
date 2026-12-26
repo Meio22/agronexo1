@@ -1,0 +1,19 @@
+# Dependências e build
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.local
+
+# Logs
+*.log
+
+# Variáveis de ambiente locais
+.env.local
+.env.*.local
+
+# Sistema e editores
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

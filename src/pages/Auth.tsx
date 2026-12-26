@@ -130,7 +130,7 @@ const Auth = () => {
           <span className="text-xs text-band-muted">Uma iniciativa do</span>
           <span className="text-sm font-bold">Instituto Meio</span>
         </div>
-        <svg className="pointer-events-none absolute bottom-0 right-0 h-[90px] w-[220px] lg:h-[180px] lg:w-[420px]" viewBox="0 0 340 150" preserveAspectRatio="none" aria-hidden="true">
+        <svg className="pointer-events-none absolute bottom-0 right-0 h-10 w-[220px] lg:h-[180px] lg:w-[420px]" viewBox="0 0 340 150" preserveAspectRatio="none" aria-hidden="true">
           <path d="M340 34 C 250 40, 210 120, 120 118 S 30 150, 10 150" fill="none" stroke="hsl(var(--warning))" strokeWidth="3" strokeLinecap="round" />
         </svg>
       </aside>
