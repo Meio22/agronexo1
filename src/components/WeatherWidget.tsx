@@ -30,9 +30,9 @@ export function WeatherWidget() {
   const Icon = iconFor(weather.icon);
 
   return (
-    <div className="flex items-center gap-2 text-sm text-muted-foreground" title={`${weather.description} em ${weather.city}`}>
+    <div className="flex items-center gap-2 text-sm text-band-muted" title={`${weather.description} em ${weather.city}`}>
       <Icon className="h-4 w-4 shrink-0" />
-      <span className="font-medium text-foreground">{weather.temp}°C</span>
+      <span className="font-medium text-band-foreground">{weather.temp}°C</span>
       <span className="hidden md:inline truncate max-w-[220px]">
         · {weather.description} · {weather.city}
       </span>
