@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Calendar, Users, Package, BarChart3 } from '
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
+import { LoadError } from '@/components/ui/LoadError';
 import { useProductionCalendar } from '@/hooks/useProductionCalendar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import ProductionDayModal from '@/components/ProductionDayModal';
@@ -19,6 +20,8 @@ const ProductionCalendarView = () => {
   
   const {
     loading,
+    failed,
+    refetch,
     yearMetrics,
     hasProductionsOnMonth,
     getProductionCountForMonth,
@@ -70,6 +73,8 @@ const ProductionCalendarView = () => {
       </div>
     );
   }
+
+  if (failed) return <LoadError what={`as produções de ${currentYear}`} onRetry={refetch} />;
 
   return (
     <div className="space-y-6">

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { LoadError } from '@/components/ui/LoadError';
 import { Plus, Edit, Trash2, Check, X, Truck, MapPin, Package, Tag } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -76,6 +77,8 @@ interface Category {
 const Production = () => {
   const { organizationId, loading: orgLoading } = useOrganizationQuery();
   const [productions, setProductions] = useState<ProductionWithMember[]>([]);
+  const [productionsFailed, setProductionsFailed] = useState(false);
+  const [contractsFailed, setContractsFailed] = useState(false);
   const [filteredProductions, setFilteredProductions] = useState<ProductionWithMember[]>([]);
   const [contracts, setContracts] = useState<ContractWithProduction[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -263,13 +266,10 @@ const Production = () => {
       })) || [];
       
       setProductions(productionsWithMember);
+      setProductionsFailed(false);
     } catch (error) {
       console.error('Error fetching productions:', error);
-      toast({
-        title: 'Erro',
-        description: 'Erro ao carregar produções',
-        variant: 'destructive'
-      });
+      setProductionsFailed(true);
     }
   };
 
@@ -316,8 +316,10 @@ const Production = () => {
       })) || [];
       
       setContracts(contractsWithDetails);
+      setContractsFailed(false);
     } catch (error) {
       console.error('Error fetching contracts:', error);
+      setContractsFailed(true);
     }
   };
 
@@ -789,6 +791,10 @@ const Production = () => {
   const pgTransit = usePagination(inTransitContracts);
   const pgProducts = usePagination(products);
 
+  // Sem a lista, um zero pareceria dado real
+  const noProductions = productionsFailed && productions.length === 0;
+  const noContracts = contractsFailed && contracts.length === 0;
+
   if (showForm) {
     return (
       <div className="flex justify-center">
@@ -894,6 +900,9 @@ const Production = () => {
         </div>
       </div>
 
+      {productionsFailed && <LoadError what="as produções" onRetry={fetchProductions} />}
+      {contractsFailed && <LoadError what="as coletas em rota" onRetry={fetchContracts} />}
+
       {/* Add filters only for pending and all tabs */}
       {(activeTab === 'pending' || activeTab === 'all') && (
         <ProductionFilters
@@ -916,10 +925,10 @@ const Production = () => {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="pending">
-            Pendentes ({pendingProductions.length})
+            Pendentes ({noProductions ? '?' : pendingProductions.length})
           </TabsTrigger>
           <TabsTrigger value="in_transit">
-            Em Rota ({inTransitContracts.length})
+            Em Rota ({noContracts ? '?' : inTransitContracts.length})
           </TabsTrigger>
           <TabsTrigger value="products">
             Produtos ({products.length})
@@ -928,7 +937,7 @@ const Production = () => {
             Categorias ({categories.length})
           </TabsTrigger>
           <TabsTrigger value="all">
-            Todas ({productions.length})
+            Todas ({noProductions ? '?' : productions.length})
           </TabsTrigger>
         </TabsList>
 
@@ -1026,7 +1035,7 @@ const Production = () => {
               {pendingProductions.length === 0 && (
                 <div className="text-center py-8 text-gray-500">
                   <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>Nenhuma produção pendente encontrada</p>
+                  <p>{noProductions ? 'A lista não foi carregada' : 'Nenhuma produção pendente encontrada'}</p>
                 </div>
               )}
             </CardContent>
@@ -1102,7 +1111,7 @@ const Production = () => {
               {inTransitContracts.length === 0 && (
                 <div className="text-center py-8 text-gray-500">
                   <Truck className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>Nenhum contrato em rota encontrado</p>
+                  <p>{noContracts ? 'A lista não foi carregada' : 'Nenhum contrato em rota encontrado'}</p>
                 </div>
               )}
             </CardContent>

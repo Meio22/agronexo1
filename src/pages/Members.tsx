@@ -25,6 +25,7 @@ import { fetchAll } from '@/lib/fetchAll';
 import { ImportMembersDialog } from '@/components/import/ImportMembersDialog';
 import { todaySaoPaulo } from '@/lib/contractInForce';
 import { KpiCard } from '@/components/ui/KpiCard';
+import { LoadError } from '@/components/ui/LoadError';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { ColumnSelectFilter, ColumnTextFilter } from '@/components/ui/ColumnFilter';
 import {
@@ -40,6 +41,7 @@ interface MemberOrg {
 const Members = () => {
   const { organizationId, loading: orgLoading } = useOrganizationQuery();
   const [members, setMembers] = useState<Member[]>([]);
+  const [membersFailed, setMembersFailed] = useState(false);
   const [filters, setFilters] = useState<MemberFilters>(() => {
     // Atalhos dos alertas: /members?caf=regularizar e /members?produto=nenhum
     const q = new URLSearchParams(window.location.search);
@@ -117,13 +119,10 @@ const Members = () => {
         .eq('organization_id', organizationId)
         .order('name').order('id')
         .range(from, to)));
+      setMembersFailed(false);
     } catch (error) {
       console.error('Error fetching members:', error);
-      toast({
-        title: 'Erro',
-        description: 'Erro ao carregar membros',
-        variant: 'destructive'
-      });
+      setMembersFailed(true);
     }
   };
 
@@ -652,10 +651,13 @@ const Members = () => {
   const clearFilters = () => { setFilters(EMPTY_FILTERS); setSearchTerm(''); };
 
   // O número do indicador é o da lista que ele abre: membros ativos, sem outros filtros
+  // Sem a lista, um zero pareceria dado real
+  const noMembers = membersFailed && members.length === 0;
   const kpi = (filter: Partial<MemberFilters>) => {
     const target = { ...EMPTY_FILTERS, ...filter };
     return {
-      value: activeMembers.filter((m) => matchesFilters(m, extras, target, today)).length,
+      value: noMembers ? '?' : activeMembers.filter((m) => matchesFilters(m, extras, target, today)).length,
+      disabled: noMembers,
       active: activeTab === 'active' && activeOrgFilter === 'all' && !searchTerm &&
         (Object.keys(target) as (keyof MemberFilters)[]).every((k) => target[k] === filters[k]),
       onClick: () => { setActiveTab('active'); setActiveOrgFilter('all'); setSearchTerm(''); setFilters(target); },
@@ -719,7 +721,7 @@ const Members = () => {
         {pgMembers.items.length === 0 && (
           <TableRow>
             <TableCell colSpan={13} className="py-8 text-center text-muted-foreground">
-              {hasFilters ? 'Nenhum membro com estes filtros.' : 'Nenhum membro nesta lista.'}
+              {noMembers ? 'A lista não foi carregada.' : hasFilters ? 'Nenhum membro com estes filtros.' : 'Nenhum membro nesta lista.'}
             </TableCell>
           </TableRow>
         )}
@@ -838,7 +840,7 @@ const Members = () => {
                 _app: APP_LABELS[appStatus(m)],
               };
             })}
-            disabled={!extras && !extrasFailed}
+            disabled={noMembers || (!extras && !extrasFailed)}
             exportOptions={{
               title: 'Relatório Completo de Membros',
               filename: `membros-completo-${new Date().toISOString().split('T')[0]}`,
@@ -883,7 +885,7 @@ const Members = () => {
                 ]
               }}
             />
-            <Button variant="outline" onClick={() => setShowImport(true)} disabled={!extras}>
+            <Button variant="outline" onClick={() => setShowImport(true)} disabled={!extras || membersFailed}>
               <Upload className="mr-2 h-4 w-4" />
               Importar
             </Button>
@@ -897,15 +899,11 @@ const Members = () => {
         <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
           <KpiCard label="Membros ativos" detail="ver todos" {...kpi({})} />
           <KpiCard label="CAF a regularizar" detail="sem CAF, vencida ou vence em 60 dias" {...kpi({ caf: CAF_TO_FIX })} />
-          <KpiCard label="Sem produção" detail={`sem previsão em ${today.slice(0, 4)} nem produção em 12 meses`} disabled={!extras} {...kpi({ product: NONE })} {...(!extras && { value: pending })} />
+          <KpiCard label="Sem produção" detail={`sem previsão em ${today.slice(0, 4)} nem produção em 12 meses`} {...kpi({ product: NONE })} {...(!extras && { value: pending, disabled: true })} />
           <KpiCard label="Sem acesso ao app" detail="ainda não têm senha" {...kpi({ app: 'sem' })} />
         </div>
-        {extrasFailed && (
-          <div role="alert" className="flex items-center gap-3 rounded-lg border p-3 text-sm">
-            Não foi possível carregar posse, área e produção.
-            <Button variant="outline" size="sm" onClick={refetchExtras}>Tentar de novo</Button>
-          </div>
-        )}
+        {membersFailed && <LoadError what="os membros" onRetry={fetchMembers} />}
+        {extrasFailed && <LoadError what="posse, área e produção" onRetry={refetchExtras} />}
 
         <div className="flex items-center space-x-2">
           <Search className="h-4 w-4 text-gray-400" />
@@ -919,8 +917,8 @@ const Members = () => {
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList>
-            <TabsTrigger value="active">Ativos ({activeMembers.length})</TabsTrigger>
-            <TabsTrigger value="inactive">Inativos ({inactiveMembers.length})</TabsTrigger>
+            <TabsTrigger value="active">Ativos ({noMembers ? '?' : activeMembers.length})</TabsTrigger>
+            <TabsTrigger value="inactive">Inativos ({noMembers ? '?' : inactiveMembers.length})</TabsTrigger>
             <TabsTrigger value="all">Todos</TabsTrigger>
             <TabsTrigger value="pending">Atualizações pendentes</TabsTrigger>
             <TabsTrigger value="map"><MapPin className="h-4 w-4 mr-1" />Mapa</TabsTrigger>

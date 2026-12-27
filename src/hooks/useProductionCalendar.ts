@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { useToast } from '@/hooks/use-toast';
 import { format, startOfYear, endOfYear } from 'date-fns';
 
 export interface ProductionCalendarItem {
@@ -44,7 +43,7 @@ export function useProductionCalendar(currentYear: number) {
     monthlyTotals: {}
   });
   const [loading, setLoading] = useState(true);
-  const { toast } = useToast();
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     fetchProductionsForYear();
@@ -116,13 +115,10 @@ export function useProductionCalendar(currentYear: number) {
       setProductions(productionsWithDetails);
       setProductionsByMonth(groupedProductions);
       setYearMetrics(metrics);
+      setFailed(false);
     } catch (error) {
       console.error('Error fetching productions:', error);
-      toast({
-        title: 'Erro',
-        description: 'Erro ao carregar produções do calendário',
-        variant: 'destructive'
-      });
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -162,6 +158,7 @@ export function useProductionCalendar(currentYear: number) {
     productionsByMonth,
     yearMetrics,
     loading,
+    failed,
     getProductionsForMonth,
     getProductionCountForMonth,
     hasProductionsOnMonth,
