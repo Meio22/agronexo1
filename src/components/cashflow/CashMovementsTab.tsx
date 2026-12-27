@@ -312,6 +312,7 @@ export const CashMovementsTab = ({ filters, onFilterChange, onClearFilters }: Ca
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cash-inflows-movements'] });
+      queryClient.invalidateQueries({ queryKey: ['repasse'] });
       queryClient.invalidateQueries({ queryKey: ['cash-inflows'] });
       toast({ title: 'Receita excluída com sucesso!' });
     },
@@ -447,52 +448,14 @@ export const CashMovementsTab = ({ filters, onFilterChange, onClearFilters }: Ca
           }]);
         }
 
-        // If "Cota do Membro", register in cooperative_participation + cooperative_quota_payments
+        // "Cota do Membro": quita as parcelas mais antigas. Se não der, a receita também não fica.
         if (isCotaDoMembro && data.member_id && insertedInflow) {
-          const { data: existingParticipation } = await supabase
-            .from('cooperative_participation')
-            .select('id')
-            .eq('member_id', data.member_id)
-            .maybeSingle();
-
-          let participationId = existingParticipation?.id;
-
-          if (!participationId) {
-            const { data: newParticipation, error: partError } = await supabase
-              .from('cooperative_participation')
-              .insert([{
-                member_id: data.member_id,
-                organization_id: organizationId,
-                quota_value: data.amount,
-              }])
-              .select('id')
-              .single();
-            if (partError) console.error('Error creating participation:', partError);
-            participationId = newParticipation?.id;
+          const { error: quotaError } = await supabase.rpc('cota_quitar_com_entrada', { _inflow_id: insertedInflow.id });
+          if (quotaError) {
+            await supabase.from('cash_inflows').delete().eq('id', insertedInflow.id);
+            throw quotaError;
           }
-
-          if (participationId) {
-            const { data: existingPayments } = await supabase
-              .from('cooperative_quota_payments')
-              .select('installment_number')
-              .eq('cooperative_participation_id', participationId)
-              .order('installment_number', { ascending: false })
-              .limit(1);
-
-            const nextInstallment = (existingPayments?.[0]?.installment_number || 0) + 1;
-
-            await supabase.from('cooperative_quota_payments').insert([{
-              cooperative_participation_id: participationId,
-              installment_number: nextInstallment,
-              amount: data.amount,
-              due_date: data.receipt_date,
-              payment_date: data.receipt_date,
-              payment_method: data.payment_method,
-              status: 'paid',
-              cash_inflow_id: insertedInflow.id,
-              organization_id: organizationId,
-            }]);
-          }
+          queryClient.invalidateQueries({ queryKey: ['repasse'] });
         }
 
         queryClient.invalidateQueries({ queryKey: ['cash-inflows-movements'] });

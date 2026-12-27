@@ -24,6 +24,8 @@ export const PAGAMENTOS = [
   { id: 'pendente', nome: 'Em aberto' },
   { id: 'pago', nome: 'Pago' },
   { id: 'descontar', nome: 'Descontar no repasse' },
+  // Só o repasse confirmado chega aqui
+  { id: 'descontado', nome: 'Descontado no repasse' },
 ];
 
 export const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

@@ -47,13 +47,13 @@ export function AdesoesCompra({ compra: c, adesoes, volume }: Props) {
     setRascunho(({ [a.id]: _, ...resto }) => resto);
   };
   const varejo = Number(c.estimated_price) || 0;
-  const recebido = adesoes.filter((a) => a.payment_status === 'pago').reduce((s, a) => s + Number(a.amount_due), 0);
+  const recebido = adesoes.reduce((s, a) => s + Math.round(Number(a.payment_status === 'pago' ? a.amount_due : a.discounted_amount) * 100), 0) / 100;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">{definida ? 'Valor de cada cooperado' : 'Adesões'}</CardTitle>
-        <CardDescription>{definida ? `Cada um paga a sua parte do total, com o frete. Já pagos: ${brl(recebido)} de ${brl(Number(c.final_total))}.` : editavel ? 'Quem quer participar e quanto. Dá para ajustar até fechar o lote.' : 'Quantidades do lote fechado.'}</CardDescription>
+        <CardDescription>{definida ? `Cada um paga a sua parte do total, com o frete. Já pagos ou descontados: ${brl(recebido)} de ${brl(Number(c.final_total))}.` : editavel ? 'Quem quer participar e quanto. Dá para ajustar até fechar o lote.' : 'Quantidades do lote fechado.'}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {editavel && (fora.length > 0 ? (
@@ -88,9 +88,10 @@ export function AdesoesCompra({ compra: c, adesoes, volume }: Props) {
                       <TableCell className="whitespace-nowrap text-right font-semibold">{brl(valor)}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">{varejo ? brl(Number(a.quantity) * varejo - valor) : '–'}</TableCell>
                       <TableCell>
-                        <select className={`${CAMPO} min-w-[170px]`} aria-label={`Pagamento de ${nome}`} disabled={gravar.isPending} value={a.payment_status} onChange={(e) => { const payment_status = e.target.value; void executar(() => compras.mudarAdesao(a.id, { payment_status }), 'Pagamento atualizado'); }}>
-                          {PAGAMENTOS.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                        <select className={`${CAMPO} min-w-[170px]`} aria-label={`Pagamento de ${nome}`} disabled={gravar.isPending || a.payment_status === 'descontado'} value={a.payment_status} onChange={(e) => { const payment_status = e.target.value; void executar(() => compras.mudarAdesao(a.id, { payment_status }), 'Pagamento atualizado'); }}>
+                          {PAGAMENTOS.filter((p) => p.id === a.payment_status || (p.id !== 'descontado' && (p.id !== 'pendente' || !Number(a.discounted_amount)))).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
                         </select>
+                        {Number(a.discounted_amount) > 0 && <div className="mt-1 text-xs text-muted-foreground">{a.payment_status === 'descontado' ? 'Para desfazer, vá em Financeiro, Compras coletivas' : `${brl(Number(a.discounted_amount))} já descontados`}</div>}
                         {a.paid_at && <div className="mt-1 text-xs text-muted-foreground">em {dataBR(a.paid_at)}</div>}
                       </TableCell></>}
                     {!definida && <TableCell className="text-sm text-muted-foreground">{a.notes || '–'}</TableCell>}

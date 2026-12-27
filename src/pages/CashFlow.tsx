@@ -9,9 +9,14 @@ import { ReportsTab } from '@/components/cashflow/ReportsTab';
 import MemberPaymentsTab from '@/components/cashflow/MemberPaymentsTab';
 import { CashflowTabWrapper } from '@/components/cashflow/CashflowErrorBoundary';
 import { CashflowSummaryCards } from '@/components/cashflow/CashflowSummaryCards';
-import CooperativeQuotaPayments from '@/components/CooperativeQuotaPayments';
+import { CotasPanel } from '@/components/repasse/CotasPanel';
+import { ComprasReceber } from '@/components/repasse/ComprasReceber';
+import { RegrasDialog } from '@/components/repasse/RegrasDialog';
+import { useRegras } from '@/hooks/useRepasse';
+import { useOrganizationId } from '@/hooks/useOrganizationId';
+import { Button } from '@/components/ui/button';
 import ExportButtons from '@/components/ExportButtons';
-import { Repeat, Users, Building2, ArrowRightLeft, FileText, PiggyBank } from 'lucide-react';
+import { Repeat, Users, Building2, ArrowRightLeft, FileText, Percent, PiggyBank, ShoppingCart } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { matchesPeriod, monthsBounds } from '@/utils/cashflowFilters';
@@ -30,6 +35,9 @@ const defaultFilters = (): MovementFilters => ({
 
 const CashFlow = () => {
   const [activeTab, setActiveTab] = useState('movements');
+  const orgId = useOrganizationId();
+  const { data: regras } = useRegras(orgId);
+  const [regrasAbertas, setRegrasAbertas] = useState(false);
   const [filters, setFilters] = useState<MovementFilters>(defaultFilters());
 
   const handleFilterChange = (key: keyof MovementFilters, value: string | string[]) =>
@@ -291,7 +299,10 @@ const CashFlow = () => {
             Gerencie contas bancárias, movimentações, contas a pagar/receber e reconciliação financeira
           </p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <Button variant="outline" disabled={!regras} onClick={() => setRegrasAbertas(true)}>
+            <Percent className="mr-2 h-4 w-4" /> Taxa e valor da cota
+          </Button>
           <ExportButtons
             data={exportData.data}
             exportOptions={exportData.options}
@@ -337,6 +348,10 @@ const CashFlow = () => {
           <TabsTrigger value="quota" className="flex items-center gap-1">
             <PiggyBank className="h-4 w-4" />
             Cota Parte
+          </TabsTrigger>
+          <TabsTrigger value="group-purchases" className="flex items-center gap-1">
+            <ShoppingCart className="h-4 w-4" />
+            Compras coletivas
           </TabsTrigger>
         </TabsList>
         
@@ -384,10 +399,17 @@ const CashFlow = () => {
 
         <TabsContent value="quota">
           <CashflowTabWrapper tabName="Cota Parte">
-            <CooperativeQuotaPayments showGlobalDashboard />
+            <CotasPanel />
+          </CashflowTabWrapper>
+        </TabsContent>
+
+        <TabsContent value="group-purchases">
+          <CashflowTabWrapper tabName="Compras coletivas">
+            <ComprasReceber />
           </CashflowTabWrapper>
         </TabsContent>
       </Tabs>
+      {regrasAbertas && regras && orgId && <RegrasDialog org={orgId} regras={regras} onClose={() => setRegrasAbertas(false)} />}
     </div>
   );
 };

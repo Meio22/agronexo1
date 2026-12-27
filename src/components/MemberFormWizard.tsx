@@ -10,6 +10,8 @@ import LandInfoStep from '@/components/forms/LandInfoStep';
 import CooperativeStep from '@/components/forms/CooperativeStep';
 import DocumentsStep from '@/components/forms/DocumentsStep';
 import BankInfoStep from '@/components/forms/BankInfoStep';
+import { useOrganizationId } from '@/hooks/useOrganizationId';
+import { useRegras } from '@/hooks/useRepasse';
 
 interface MemberFormWizardProps {
   member?: Member;
@@ -106,6 +108,13 @@ const MemberFormWizard = ({ member, onSubmit, onCancel, isLoading }: MemberFormW
     // Documents
     documents: []
   });
+
+  // Cadastro novo já vem com a cota padrão da cooperativa
+  const { data: regras } = useRegras(useOrganizationId());
+  useEffect(() => {
+    if (member || !regras?.cota) return;
+    setFormData((f) => (f.quota_value ? f : { ...f, quota_value: String(regras.cota), total_installments: String(regras.parcelas) }));
+  }, [member, regras?.cota, regras?.parcelas]);
 
   const steps = [
     { title: 'Informações Pessoais', component: PersonalInfoStep },

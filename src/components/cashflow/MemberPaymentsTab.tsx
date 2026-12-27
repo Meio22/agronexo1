@@ -6,16 +6,19 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Calculator, Receipt, DollarSign, Truck, Check, Upload, FileDown, Calendar } from 'lucide-react';
+import { Calculator, Receipt, DollarSign, Truck, Check, FileDown } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { FIRMADAS } from '@/lib/vendas';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery } from '@tanstack/react-query';
 import jsPDF from 'jspdf';
 import { exportToXLSX } from '@/utils/xlsxExport';
-import { formatDateBR, formatCurrencyBR, getCurrentDateStringBR } from '@/utils/dateUtils';
+import { formatDateBR } from '@/utils/dateUtils';
 import { useOrganizationId } from '@/hooks/useOrganizationId';
+import { useRegras } from '@/hooks/useRepasse';
+import { calcularRepasse } from '@/lib/cota';
+import { ConfirmarRepasseDialog } from '@/components/repasse/ConfirmarRepasseDialog';
+import { DescontosFeitos } from '@/components/repasse/DescontosFeitos';
 
 interface RouteProduction {
   id: string;
@@ -67,6 +70,8 @@ interface PaymentCalculation {
   logisticsCost: number;
   cooperativeMargin: number;
   finalValue: number;
+  discounts: number;
+  paidValue: number;
   unitPrice: number;
 }
 
@@ -77,16 +82,14 @@ interface ContractProductPrice {
 
 const MemberPaymentsTab = () => {
   const organizationId = useOrganizationId();
+  const { data: regras } = useRegras(organizationId);
+  const taxa = regras?.taxa ?? 0;
   const [selectedRoute, setSelectedRoute] = useState<string>('');
   const [routeProductions, setRouteProductions] = useState<RouteProduction[]>([]);
-  const [paymentCalculations, setPaymentCalculations] = useState<PaymentCalculation[]>([]);
+  const [calculado, setCalculado] = useState(false);
   const [contractProductPrices, setContractProductPrices] = useState<ContractProductPrice[]>([]);
   const [logisticsCostPercentages, setLogisticsCostPercentages] = useState<{ [key: string]: number }>({});
-  const [cooperativeMarginPercentages, setCooperativeMarginPercentages] = useState<{ [key: string]: number }>({});
-  const [isCalculating, setIsCalculating] = useState(false);
-  const [confirmingPayment, setConfirmingPayment] = useState<string | null>(null);
-  const [paymentProof, setPaymentProof] = useState<File | null>(null);
-  const [confirmedPayments, setConfirmedPayments] = useState<Set<string>>(new Set());
+  const [confirmando, setConfirmando] = useState<RouteProduction | null>(null);
   
   // Estados para relatórios
   const [startDate, setStartDate] = useState<string>('');
@@ -118,7 +121,7 @@ const MemberPaymentsTab = () => {
       
       const { data, error } = await supabase
         .from('member_payments')
-        .select('*')
+        .select('*, member_payment_discounts(description, amount, undone_at)')
         .eq('route_id', selectedRoute);
       
       if (error) throw error;
@@ -127,15 +130,7 @@ const MemberPaymentsTab = () => {
     enabled: !!selectedRoute,
   });
 
-  // Atualizar lista de pagamentos confirmados
-  useEffect(() => {
-    const confirmedIds = new Set(
-      existingPayments
-        .filter(payment => payment.status === 'confirmed')
-        .map(payment => payment.production_id)
-    );
-    setConfirmedPayments(confirmedIds);
-  }, [existingPayments]);
+  const pagamentoDe = (productionId: string) => existingPayments.find((p) => p.production_id === productionId && p.status === 'confirmed');
 
   // Buscar preços dos produtos do contrato
   const fetchContractProductPrices = async () => {
@@ -193,15 +188,12 @@ const MemberPaymentsTab = () => {
       
       // Inicializar percentuais padrão
       const initialLogistics: { [key: string]: number } = {};
-      const initialMargins: { [key: string]: number } = {};
       
       formattedData.forEach(prod => {
         initialLogistics[prod.production_id] = 10.0; // 10% padrão
-        initialMargins[prod.production_id] = 5.0; // 5% padrão
       });
       
       setLogisticsCostPercentages(initialLogistics);
-      setCooperativeMarginPercentages(initialMargins);
 
     } catch (error) {
       console.error('Error fetching route productions:', error);
@@ -214,6 +206,7 @@ const MemberPaymentsTab = () => {
   };
 
   useEffect(() => {
+    setCalculado(false);
     if (selectedRoute) {
       fetchRouteProductions(selectedRoute);
     }
@@ -238,159 +231,25 @@ const MemberPaymentsTab = () => {
     }));
   };
 
-  const handleCooperativeMarginChange = (productionId: string, percentage: number) => {
-    setCooperativeMarginPercentages(prev => ({
-      ...prev,
-      [productionId]: percentage
-    }));
-  };
-
   const calculatePayments = () => {
-    setIsCalculating(true);
-    
-    const calculations: PaymentCalculation[] = routeProductions.map(production => {
-      // Se o pagamento já foi confirmado, usar os valores reais do banco de dados
-      if (confirmedPayments.has(production.production_id)) {
-        const confirmedPayment = existingPayments.find(p => p.production_id === production.production_id && p.status === 'confirmed');
-        if (confirmedPayment) {
-          return {
-            productionId: production.production_id,
-            baseValue: confirmedPayment.base_value,
-            logisticsCost: confirmedPayment.logistics_cost,
-            cooperativeMargin: confirmedPayment.cooperative_margin,
-            finalValue: confirmedPayment.final_value,
-            unitPrice: confirmedPayment.unit_price
-          };
-        }
-      }
-      
-      // Buscar preço unitário do produto do contrato
-      const unitPrice = getUnitPriceFromContract(production.member_production.product_type);
-      const logisticsPercentage = logisticsCostPercentages[production.production_id] || 0;
-      const marginPercentage = cooperativeMarginPercentages[production.production_id] || 0;
-      
-      // Usar a quantidade validada se disponível, senão usar a quantidade original
-      const quantity = production.validated_quantity || production.member_production.quantity;
-      const baseValue = quantity * unitPrice;
-      const logisticsCost = baseValue * (logisticsPercentage / 100);
-      const cooperativeMargin = baseValue * (marginPercentage / 100);
-      const finalValue = baseValue - logisticsCost - cooperativeMargin;
-
-      return {
-        productionId: production.production_id,
-        baseValue,
-        logisticsCost,
-        cooperativeMargin,
-        finalValue,
-        unitPrice
-      };
-    });
-
-    setPaymentCalculations(calculations);
-    setIsCalculating(false);
-    
+    setCalculado(true);
     toast({
       title: 'Sucesso',
       description: 'Cálculos de pagamento realizados com preços dos contratos'
     });
   };
 
-  const confirmPayment = async (production: RouteProduction) => {
-    const calculation = getPaymentCalculation(production.production_id);
-    if (!calculation) {
-      toast({
-        title: 'Erro',
-        description: 'Calcule os pagamentos primeiro',
-        variant: 'destructive'
-      });
-      return;
-    }
-
-    try {
-      let paymentProofPath = null;
-      
-      // Upload do comprovante se fornecido
-      if (paymentProof) {
-        const fileExt = paymentProof.name.split('.').pop();
-        const fileName = `${production.production_id}_${Date.now()}.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from('payment-proofs')
-          .upload(fileName, paymentProof);
-        
-        if (uploadError) {
-          throw uploadError;
-        }
-        
-        paymentProofPath = fileName;
-      }
-
-      // Salvar pagamento confirmado
-      const { error: insertError } = await supabase
-        .from('member_payments')
-        .insert({
-          route_id: selectedRoute,
-          production_id: production.production_id,
-          member_id: production.member_production.member.id,
-          predicted_payment_date: getCurrentDateStringBR(),
-          confirmed_payment_date: getCurrentDateStringBR(),
-          base_value: calculation.baseValue,
-          logistics_cost: calculation.logisticsCost,
-          cooperative_margin: calculation.cooperativeMargin,
-          final_value: calculation.finalValue,
-          unit_price: calculation.unitPrice,
-          logistics_percentage: logisticsCostPercentages[production.production_id] || 0,
-          cooperative_margin_percentage: cooperativeMarginPercentages[production.production_id] || 0,
-          payment_proof_file_path: paymentProofPath,
-          status: 'confirmed',
-          organization_id: organizationId
-        });
-
-      if (insertError) {
-        throw insertError;
-      }
-
-      // Registrar como despesa no cash outflows
-      const { error: outflowError } = await supabase
-        .from('cash_outflows')
-        .insert({
-          payment_date: getCurrentDateStringBR(),
-          amount: calculation.finalValue,
-          destination: 'pagamento_membro',
-          beneficiary: production.member_production.member.name,
-          payment_method: 'transfer',
-          description: `Pagamento ao membro ${production.member_production.member.name} - ${production.member_production.product_type} (${production.member_production.quantity} ${production.member_production.unit})`,
-          member_id: production.member_production.member.id,
-          payment_file_path: paymentProofPath,
-          organization_id: organizationId
-        });
-
-      if (outflowError) {
-        throw outflowError;
-      }
-
-      // Atualizar estado local
-      setConfirmedPayments(prev => new Set([...prev, production.production_id]));
-      setConfirmingPayment(null);
-      setPaymentProof(null);
-      
-      toast({
-        title: 'Pagamento Confirmado',
-        description: `Pagamento para ${production.member_production.member.name} foi confirmado e registrado como despesa`,
-      });
-
-    } catch (error) {
-      console.error('Error confirming payment:', error);
-      toast({
-        title: 'Erro',
-        description: 'Erro ao confirmar pagamento',
-        variant: 'destructive'
-      });
-    }
-  };
-
-  const getPaymentCalculation = (productionId: string) => {
-    return paymentCalculations.find(calc => calc.productionId === productionId);
+  const getPaymentCalculation = (productionId: string): PaymentCalculation | undefined => {
+    // Já confirmado: valem os valores gravados
+    const pago = pagamentoDe(productionId);
+    if (pago) return { productionId, baseValue: Number(pago.base_value), logisticsCost: Number(pago.logistics_cost), cooperativeMargin: Number(pago.cooperative_margin), finalValue: Number(pago.final_value), discounts: Number(pago.discount_total), paidValue: Number(pago.paid_value), unitPrice: Number(pago.unit_price) };
+    const production = routeProductions.find((p) => p.production_id === productionId);
+    if (!calculado || !production) return undefined;
+    // Sempre com o preço, a logística e a taxa de agora, para bater com o que o banco vai gravar.
+    // A quantidade validada vale mesmo quando é zero (tudo recusado); sem validação, a original.
+    const unitPrice = getUnitPriceFromContract(production.member_production.product_type);
+    const { base, frete, margem, final } = calcularRepasse(Number(production.validated_quantity ?? production.member_production.quantity), Number(unitPrice), logisticsCostPercentages[productionId] ?? 0, taxa);
+    return { productionId, baseValue: base, logisticsCost: frete, cooperativeMargin: margem, finalValue: final, discounts: 0, paidValue: final, unitPrice };
   };
 
   const generatePaymentStatementPDF = async (production: RouteProduction) => {
@@ -451,21 +310,32 @@ const MemberPaymentsTab = () => {
     yPosition += 10;
     doc.text('DETALHES DO PAGAMENTO:', 20, yPosition);
     doc.text(`Produto: ${production.member_production.product_type}`, 20, yPosition + 10);
-    doc.text(`Quantidade: ${production.member_production.quantity} ${production.member_production.unit}`, 20, yPosition + 20);
+    doc.text(`Quantidade: ${production.validated_quantity ?? production.member_production.quantity} ${production.member_production.unit}`, 20, yPosition + 20);
     doc.text(`Data da Produção: ${formatDateBR(production.member_production.production_date)}`, 20, yPosition + 30);
     
     // Cálculos financeiros
-    const logisticsPercentage = logisticsCostPercentages[production.production_id] || 0;
-    const marginPercentage = cooperativeMarginPercentages[production.production_id] || 0;
+    const pago = pagamentoDe(production.production_id);
+    const logisticsPercentage = pago?.logistics_percentage ?? logisticsCostPercentages[production.production_id] ?? 0;
+    const marginPercentage = pago?.cooperative_margin_percentage ?? taxa;
     
     doc.text(`Preço unitário (do contrato): ${formatCurrency(calculation.unitPrice)}`, 20, yPosition + 50);
     doc.text(`Valor base: ${formatCurrency(calculation.baseValue)}`, 20, yPosition + 60);
     doc.text(`Custo logístico (${logisticsPercentage}%): ${formatCurrency(calculation.logisticsCost)}`, 20, yPosition + 70);
     doc.text(`Margem cooperativa (${marginPercentage}%): ${formatCurrency(calculation.cooperativeMargin)}`, 20, yPosition + 80);
     
+    // Descontos de cota e compras coletivas
+    const descontos = (pago?.member_payment_discounts ?? []).filter((d) => !d.undone_at);
+    descontos.forEach((d) => {
+      const linhas = doc.splitTextToSize(`Desconto - ${d.description}: ${formatCurrency(Number(d.amount))}`, 170) as string[];
+      if (yPosition + 90 + linhas.length * 7 > 280) { doc.addPage(); yPosition = -70; }
+      doc.text(linhas, 20, yPosition + 90);
+      yPosition += linhas.length * 7;
+    });
+    if (yPosition + 150 > 285) { doc.addPage(); yPosition = -80; }
+
     // Valor final destacado
     doc.setFontSize(14);
-    doc.text(`VALOR A PAGAR: ${formatCurrency(calculation.finalValue)}`, 20, yPosition + 100);
+    doc.text(`VALOR A PAGAR: ${formatCurrency(calculation.paidValue)}`, 20, yPosition + 100);
     
     // Assinaturas
     doc.setFontSize(10);
@@ -537,6 +407,8 @@ const MemberPaymentsTab = () => {
         'Custo Logística': payment.logistics_cost,
         'Margem Cooperativa': payment.cooperative_margin,
         'Valor Final': payment.final_value,
+        'Descontos': payment.discount_total,
+        'Valor Pago': payment.paid_value,
         'Status': payment.status === 'confirmed' ? 'Confirmado' : 'Pendente'
       }));
 
@@ -568,6 +440,8 @@ const MemberPaymentsTab = () => {
           { header: 'Custo Logística', dataKey: 'Custo Logística' },
           { header: 'Margem Cooperativa', dataKey: 'Margem Cooperativa' },
           { header: 'Valor Final', dataKey: 'Valor Final' },
+          { header: 'Descontos', dataKey: 'Descontos' },
+          { header: 'Valor Pago', dataKey: 'Valor Pago' },
           { header: 'Status', dataKey: 'Status' }
         ],
         data: excelData
@@ -590,7 +464,7 @@ const MemberPaymentsTab = () => {
     }
   };
 
-  const totalPayments = paymentCalculations.reduce((sum, calc) => sum + calc.finalValue, 0);
+  const totalPayments = routeProductions.reduce((sum, p) => sum + (getPaymentCalculation(p.production_id)?.paidValue ?? 0), 0);
 
   return (
     <div className="space-y-6">
@@ -622,16 +496,16 @@ const MemberPaymentsTab = () => {
             {selectedRoute && routeProductions.length > 0 && (
               <Button 
                 onClick={calculatePayments} 
-                disabled={isCalculating}
+                disabled={!regras}
                 className="flex items-center gap-2"
               >
                 <Calculator className="h-4 w-4" />
-                {isCalculating ? 'Calculando...' : 'Calcular Pagamentos'}
+                Calcular Pagamentos
               </Button>
             )}
           </div>
 
-          {paymentCalculations.length > 0 && (
+          {calculado && routeProductions.length > 0 && (
             <div className="p-4 bg-green-50 rounded-lg border">
               <div className="flex items-center justify-between">
                 <span className="font-medium text-green-800">Total de Pagamentos:</span>
@@ -640,7 +514,7 @@ const MemberPaymentsTab = () => {
                 </span>
               </div>
               <p className="text-sm text-green-700 mt-2">
-                * Preços extraídos automaticamente dos produtos do contrato
+                * Preços dos produtos da venda. Taxa da cooperativa: {taxa.toLocaleString('pt-BR')}%, definida em "Taxa e valor da cota".
               </p>
             </div>
           )}
@@ -714,11 +588,12 @@ const MemberPaymentsTab = () => {
                   <TableHead>Quantidade</TableHead>
                   <TableHead>Preço/Un. (Contrato)</TableHead>
                   <TableHead>Custo Log. (%)</TableHead>
-                  <TableHead>Margem Coop. (%)</TableHead>
                   <TableHead>Valor Base</TableHead>
                   <TableHead>Custo Logística</TableHead>
-                  <TableHead>Margem Coop.</TableHead>
+                  <TableHead>Taxa Coop.</TableHead>
                   <TableHead>Valor Final</TableHead>
+                  <TableHead>Descontos</TableHead>
+                  <TableHead>A Pagar</TableHead>
                   <TableHead>Dados Bancários</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Ações</TableHead>
@@ -728,7 +603,7 @@ const MemberPaymentsTab = () => {
                 {routeProductions.map((production) => {
                   const calculation = getPaymentCalculation(production.production_id);
                   const member = production.member_production.member;
-                  const isConfirmed = confirmedPayments.has(production.production_id);
+                  const isConfirmed = !!pagamentoDe(production.production_id);
                   const contractPrice = getUnitPriceFromContract(production.member_production.product_type);
                   
                   return (
@@ -742,13 +617,13 @@ const MemberPaymentsTab = () => {
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="font-medium">
-                            {production.validated_quantity ? 
+                            {production.validated_quantity != null ? 
                               `${production.validated_quantity} ${production.member_production.unit}` :
                               `${production.member_production.quantity} ${production.member_production.unit}`
                             }
                           </span>
                           <span className="text-xs text-muted-foreground">
-                            {production.validated_quantity ? 
+                            {production.validated_quantity != null ? 
                               `(Validada: ${production.validated_quantity}, Original: ${production.original_quantity || production.member_production.quantity})` :
                               '(Pendente validação)'
                             }
@@ -778,20 +653,8 @@ const MemberPaymentsTab = () => {
                           step="0.1"
                           min="0"
                           max="100"
-                          value={logisticsCostPercentages[production.production_id] || 0}
+                          value={pagamentoDe(production.production_id)?.logistics_percentage ?? logisticsCostPercentages[production.production_id] ?? 0}
                           onChange={(e) => handleLogisticsCostChange(production.production_id, parseFloat(e.target.value) || 0)}
-                          className="w-16"
-                          disabled={isConfirmed}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max="100"
-                          value={cooperativeMarginPercentages[production.production_id] || 0}
-                          onChange={(e) => handleCooperativeMarginChange(production.production_id, parseFloat(e.target.value) || 0)}
                           className="w-16"
                           disabled={isConfirmed}
                         />
@@ -807,6 +670,12 @@ const MemberPaymentsTab = () => {
                       </TableCell>
                       <TableCell className="font-bold">
                         {calculation ? formatCurrency(calculation.finalValue) : '-'}
+                      </TableCell>
+                      <TableCell>
+                        {isConfirmed && calculation?.discounts ? formatCurrency(calculation.discounts) : '-'}
+                      </TableCell>
+                      <TableCell className="font-bold">
+                        {calculation ? formatCurrency(calculation.paidValue) : '-'}
                       </TableCell>
                       <TableCell>
                         <div className="space-y-1 text-sm">
@@ -848,53 +717,16 @@ const MemberPaymentsTab = () => {
                           </Button>
                           
                           {!isConfirmed && (
-                            <Dialog>
-                              <DialogTrigger asChild>
-                                <Button
-                                  variant="default"
-                                  size="sm"
-                                  disabled={!calculation || contractPrice === 0}
-                                  className="flex items-center gap-1"
-                                >
-                                  <Check className="h-3 w-3" />
-                                  Confirmar
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent>
-                                <DialogHeader>
-                                  <DialogTitle>Confirmar Pagamento</DialogTitle>
-                                </DialogHeader>
-                                <div className="space-y-4">
-                                  <div>
-                                    <p><strong>Membro:</strong> {member.name}</p>
-                                    <p><strong>Produto:</strong> {production.member_production.product_type}</p>
-                                    <p><strong>Preço Unitário (Contrato):</strong> {formatCurrency(contractPrice)}</p>
-                                    <p><strong>Valor Final:</strong> {calculation && formatCurrency(calculation.finalValue)}</p>
-                                  </div>
-                                  
-                                  <div>
-                                    <Label htmlFor="payment-proof">Comprovante de Pagamento (opcional)</Label>
-                                    <Input
-                                      id="payment-proof"
-                                      type="file"
-                                      accept=".pdf,.jpg,.jpeg,.png"
-                                      onChange={(e) => setPaymentProof(e.target.files?.[0] || null)}
-                                      className="mt-1"
-                                    />
-                                  </div>
-                                  
-                                  <div className="flex gap-2">
-                                    <Button
-                                      onClick={() => confirmPayment(production)}
-                                      className="flex-1"
-                                    >
-                                      <Check className="h-4 w-4 mr-2" />
-                                      Confirmar Pagamento
-                                    </Button>
-                                  </div>
-                                </div>
-                              </DialogContent>
-                            </Dialog>
+                            <Button
+                              variant="default"
+                              size="sm"
+                              disabled={!calculation || calculation.finalValue <= 0}
+                              onClick={() => setConfirmando(production)}
+                              className="flex items-center gap-1"
+                            >
+                              <Check className="h-3 w-3" />
+                              Confirmar
+                            </Button>
                           )}
                         </div>
                       </TableCell>
@@ -913,6 +745,22 @@ const MemberPaymentsTab = () => {
             Nenhuma produção encontrada para esta rota.
           </CardContent>
         </Card>
+      )}
+
+      <DescontosFeitos />
+
+      {confirmando && (
+        <ConfirmarRepasseDialog
+          rota={selectedRoute}
+          producao={confirmando.production_id}
+          membro={confirmando.member_production.member}
+          produto={confirmando.member_production.product_type}
+          preco={getPaymentCalculation(confirmando.production_id)?.unitPrice ?? 0}
+          logistica={logisticsCostPercentages[confirmando.production_id] ?? 0}
+          taxa={taxa}
+          valor={getPaymentCalculation(confirmando.production_id)?.finalValue ?? 0}
+          onClose={() => setConfirmando(null)}
+        />
       )}
     </div>
   );

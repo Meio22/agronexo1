@@ -12,7 +12,7 @@ import { Member } from '@/types';
 import { dateOnlyBR } from '@/lib/memberList';
 import { formatDateForDisplay, formatCurrencyBR } from '@/utils/dateUtils';
 import { numberToWordsBRL } from '@/utils/numberUtils';
-import CooperativeQuotaPayments from './CooperativeQuotaPayments';
+import { CotaDoCooperado } from './repasse/CotaDoCooperado';
 import MemberDocumentsView from './MemberDocumentsView';
 import jsPDF from 'jspdf';
 import { generateIdCardsPdf, IdCardPerson } from '@/utils/idCardPdf';
@@ -877,14 +877,14 @@ const MemberDetailsModal = ({ isOpen, onClose, member }: MemberDetailsModalProps
                         <label className="text-sm font-medium text-muted-foreground">Data Início de Pagamento</label>
                         <p className="font-medium">
                           {cooperativeData.payment_start_date
-                            ? formatDateForDisplay(cooperativeData.payment_start_date)
+                            ? dateOnlyBR(cooperativeData.payment_start_date)
                             : (cooperativeData.payment_date ? formatDateForDisplay(cooperativeData.payment_date) : 'Não informado')}
                         </p>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-muted-foreground">Tipo de Parcelamento</label>
                         <p className="font-medium">
-                          {cooperativeData.installment_type === 'single' ? 'Pagamento Único' : 'Parcelado'}
+                          {(cooperativeData.total_installments || 1) <= 1 ? 'Pagamento Único' : 'Parcelado'}
                         </p>
                       </div>
                     </div>
@@ -906,11 +906,7 @@ const MemberDetailsModal = ({ isOpen, onClose, member }: MemberDetailsModalProps
             </Card>
 
             {cooperativeData && (
-              <CooperativeQuotaPayments
-                participationId={cooperativeData.id}
-                quotaValue={cooperativeData.quota_value || 0}
-                onPaymentsUpdate={fetchMemberDetails}
-              />
+              <CotaDoCooperado memberId={member.id} onChange={fetchMemberDetails} />
             )}
           </TabsContent>
 

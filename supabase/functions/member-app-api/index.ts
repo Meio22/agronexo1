@@ -603,12 +603,11 @@ Deno.serve(async (req) => {
         .from("cooperative_quota_payments")
         .select("*")
         .eq("cooperative_participation_id", participation.id)
-        .order("installment_number", { ascending: true });
+        .order("due_date").order("installment_number");
 
       const list = payments || [];
-      const total_paid = list
-        .filter((p: any) => p.status === "paid")
-        .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+      // Conta também o que já foi descontado de parcelas ainda em aberto
+      const total_paid = list.reduce((s: number, p: any) => s + Math.round(Number(p.status === "paid" ? p.amount : p.discounted_amount) * 100), 0) / 100;
       const paid_count = list.filter((p: any) => p.status === "paid").length;
       const quota_value = Number(participation.quota_value || 0);
 

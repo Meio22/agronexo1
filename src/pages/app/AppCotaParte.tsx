@@ -8,6 +8,9 @@ import { Wallet, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
+import { FaixaCota, LegendaCota } from '@/components/repasse/FaixaCota';
+import { situacaoParcela, SITUACOES } from '@/lib/cota';
+import { todaySaoPaulo } from '@/lib/contractInForce';
 
 const fmt = (n: number) =>
   Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -50,15 +53,16 @@ export default function AppCotaParte() {
     ? Math.min(100, Math.round((summary.total_paid / summary.quota_value) * 100))
     : 0;
 
+  const hoje = todaySaoPaulo();
   const statusInfo = (p: any) => {
+    const situacao = situacaoParcela(p, hoje);
     if (p.status === 'paid') {
-      return { label: 'Pago', icon: CheckCircle2, cls: 'bg-green-100 text-green-700 border-green-200' };
+      return { label: SITUACOES[situacao].nome, icon: CheckCircle2, cls: 'bg-green-100 text-green-700 border-green-200' };
     }
-    const overdue = p.due_date && new Date(p.due_date) < new Date() && p.status !== 'paid';
-    if (overdue) {
+    if (situacao === 'atrasada') {
       return { label: 'Atrasada', icon: AlertCircle, cls: 'bg-red-100 text-red-700 border-red-200' };
     }
-    return { label: 'Pendente', icon: Clock, cls: 'bg-amber-100 text-amber-700 border-amber-200' };
+    return { label: SITUACOES[situacao].nome, icon: Clock, cls: 'bg-amber-100 text-amber-700 border-amber-200' };
   };
 
   return (
@@ -114,6 +118,14 @@ export default function AppCotaParte() {
             </CardContent>
           </Card>
 
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <div className="text-sm font-semibold">Ano de {hoje.slice(0, 4)}</div>
+              <FaixaCota parcelas={payments} ano={Number(hoje.slice(0, 4))} hoje={hoje} larga />
+              <LegendaCota />
+            </CardContent>
+          </Card>
+
           {/* Installments */}
           <div>
             <div className="text-sm font-semibold mb-2">Parcelas</div>
@@ -134,7 +146,8 @@ export default function AppCotaParte() {
                             </div>
                             <div className="text-xs text-muted-foreground">
                               Vence: {fmtDate(p.due_date)}
-                              {p.payment_date && ` · Pago em ${fmtDate(p.payment_date)}`}
+                              {p.payment_date && ` · ${p.payment_method === 'repasse' ? 'Descontada' : 'Paga'} em ${fmtDate(p.payment_date)}`}
+                              {p.status === 'descontar' && ` · Será descontada do seu próximo pagamento${Number(p.discounted_amount) > 0 ? ` (${fmt(p.discounted_amount)} já descontados)` : ''}`}
                             </div>
                           </div>
                           <div className="text-right flex-shrink-0">

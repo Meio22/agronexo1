@@ -1663,6 +1663,7 @@ export type Database = {
           cash_inflow_id: string | null
           cooperative_participation_id: string
           created_at: string
+          discounted_amount: number
           due_date: string
           id: string
           installment_number: number
@@ -1680,6 +1681,7 @@ export type Database = {
           cash_inflow_id?: string | null
           cooperative_participation_id: string
           created_at?: string
+          discounted_amount?: number
           due_date: string
           id?: string
           installment_number: number
@@ -1696,6 +1698,7 @@ export type Database = {
           cash_inflow_id?: string | null
           cooperative_participation_id?: string
           created_at?: string
+          discounted_amount?: number
           due_date?: string
           id?: string
           installment_number?: number
@@ -3037,6 +3040,87 @@ export type Database = {
           },
         ]
       }
+      member_payment_discounts: {
+        Row: {
+          adhesion_id: string | null
+          amount: number
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          member_id: string
+          member_payment_id: string
+          organization_id: string
+          quota_payment_id: string | null
+          undone_at: string | null
+          undone_by: string | null
+        }
+        Insert: {
+          adhesion_id?: string | null
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          description: string
+          id?: string
+          member_id: string
+          member_payment_id: string
+          organization_id: string
+          quota_payment_id?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          adhesion_id?: string | null
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          member_id?: string
+          member_payment_id?: string
+          organization_id?: string
+          quota_payment_id?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_payment_discounts_adhesion_id_fkey"
+            columns: ["adhesion_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_campaign_adhesions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "member_payment_discounts_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "member_payment_discounts_member_payment_id_fkey"
+            columns: ["member_payment_id"]
+            isOneToOne: false
+            referencedRelation: "member_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "member_payment_discounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "member_payment_discounts_quota_payment_id_fkey"
+            columns: ["quota_payment_id"]
+            isOneToOne: false
+            referencedRelation: "cooperative_quota_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       member_payments: {
         Row: {
           base_value: number
@@ -3044,6 +3128,7 @@ export type Database = {
           cooperative_margin: number
           cooperative_margin_percentage: number
           created_at: string
+          discount_total: number
           final_value: number
           id: string
           logistics_cost: number
@@ -3051,6 +3136,7 @@ export type Database = {
           member_id: string
           notes: string | null
           organization_id: string | null
+          paid_value: number | null
           payment_proof_file_path: string | null
           predicted_payment_date: string
           production_id: string
@@ -3066,6 +3152,7 @@ export type Database = {
           cooperative_margin: number
           cooperative_margin_percentage: number
           created_at?: string
+          discount_total?: number
           final_value: number
           id?: string
           logistics_cost: number
@@ -3073,6 +3160,7 @@ export type Database = {
           member_id: string
           notes?: string | null
           organization_id?: string | null
+          paid_value?: never
           payment_proof_file_path?: string | null
           predicted_payment_date: string
           production_id: string
@@ -3087,6 +3175,7 @@ export type Database = {
           cooperative_margin?: number
           cooperative_margin_percentage?: number
           created_at?: string
+          discount_total?: number
           final_value?: number
           id?: string
           logistics_cost?: number
@@ -3094,6 +3183,7 @@ export type Database = {
           member_id?: string
           notes?: string | null
           organization_id?: string | null
+          paid_value?: never
           payment_proof_file_path?: string | null
           predicted_payment_date?: string
           production_id?: string
@@ -4256,6 +4346,7 @@ export type Database = {
           bank_name: string | null
           city: string | null
           cnpj: string | null
+          cooperative_fee_percentage: number
           created_at: string | null
           email: string | null
           global_quota_value: number | null
@@ -4264,6 +4355,8 @@ export type Database = {
           legal_rep_cpf: string | null
           legal_rep_name: string | null
           logo_url: string | null
+          member_quota_installments: number
+          member_quota_value: number | null
           name: string
           org_type: Database["public"]["Enums"]["org_type"]
           phone: string | null
@@ -4284,6 +4377,7 @@ export type Database = {
           bank_name?: string | null
           city?: string | null
           cnpj?: string | null
+          cooperative_fee_percentage?: number
           created_at?: string | null
           email?: string | null
           global_quota_value?: number | null
@@ -4292,6 +4386,8 @@ export type Database = {
           legal_rep_cpf?: string | null
           legal_rep_name?: string | null
           logo_url?: string | null
+          member_quota_installments?: number
+          member_quota_value?: number | null
           name: string
           org_type?: Database["public"]["Enums"]["org_type"]
           phone?: string | null
@@ -4311,6 +4407,7 @@ export type Database = {
           bank_name?: string | null
           city?: string | null
           cnpj?: string | null
+          cooperative_fee_percentage?: number
           created_at?: string | null
           email?: string | null
           global_quota_value?: number | null
@@ -4319,6 +4416,8 @@ export type Database = {
           legal_rep_cpf?: string | null
           legal_rep_name?: string | null
           logo_url?: string | null
+          member_quota_installments?: number
+          member_quota_value?: number | null
           name?: string
           org_type?: Database["public"]["Enums"]["org_type"]
           phone?: string | null
@@ -6293,6 +6392,7 @@ export type Database = {
           amount_due: number | null
           campaign_id: string
           created_at: string
+          discounted_amount: number
           id: string
           member_id: string
           notes: string | null
@@ -6307,6 +6407,7 @@ export type Database = {
           amount_due?: number | null
           campaign_id: string
           created_at?: string
+          discounted_amount?: number
           id?: string
           member_id: string
           notes?: string | null
@@ -6320,6 +6421,7 @@ export type Database = {
           amount_due?: number | null
           campaign_id?: string
           created_at?: string
+          discounted_amount?: number
           id?: string
           member_id?: string
           notes?: string | null
@@ -7857,6 +7959,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      confirmar_repasse: {
+        Args: { _comprovante?: string; _descontos?: Json; _logistica: number; _preco: number; _production_id: string; _route_id: string }
+        Returns: string
+      }
+      cota_quitar_com_entrada: { Args: { _inflow_id: string }; Returns: undefined }
+      desfazer_cota: { Args: { _quota_payment_id: string }; Returns: undefined }
+      desfazer_desconto: { Args: { _discount_id: string }; Returns: undefined }
+      receber_cota: { Args: { _data: string; _member_id: string; _metodo: string; _valor: number }; Returns: string }
       generate_client_alerts: {
         Args: { _contract: string }
         Returns: undefined
