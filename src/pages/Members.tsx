@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PendingProfileUpdates from '@/components/members/PendingProfileUpdates';
 import { Input } from '@/components/ui/input';
-import { Plus, Edit, Trash2, Search, FileText, User, AlertTriangle, Eye, MapPin } from 'lucide-react';
+import { Plus, Edit, Trash2, Search, FileText, User, AlertTriangle, Eye, MapPin, Upload } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Member } from '@/types';
@@ -19,6 +19,8 @@ import MembersMap from '@/components/MembersMap';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { formatDateBR } from '@/utils/dateUtils';
 import { useMemberExtras } from '@/hooks/useMemberExtras';
+import { fetchAll } from '@/lib/fetchAll';
+import { ImportMembersDialog } from '@/components/import/ImportMembersDialog';
 import { todaySaoPaulo } from '@/lib/contractInForce';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -39,6 +41,7 @@ const Members = () => {
   const [filters, setFilters] = useState<MemberFilters>(EMPTY_FILTERS);
   const { extras, failed: extrasFailed, refetch: refetchExtras } = useMemberExtras(organizationId);
   const today = todaySaoPaulo();
+  const [showImport, setShowImport] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
@@ -89,18 +92,12 @@ const Members = () => {
     if (!organizationId) return;
     
     try {
-      const { data, error } = await supabase
+      setMembers(await fetchAll<Member>((from, to) => supabase
         .from('members')
-        .select(`
-          *,
-          communities(name),
-          projects(name)
-        `)
+        .select('*, communities(name), projects(name)')
         .eq('organization_id', organizationId)
-        .order('name');
-
-      if (error) throw error;
-      setMembers(data || []);
+        .order('name').order('id')
+        .range(from, to)));
     } catch (error) {
       console.error('Error fetching members:', error);
       toast({
@@ -808,7 +805,7 @@ const Members = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Gestão de Membros</h1>
-        <div className="flex space-x-2">
+        <div className="flex flex-wrap gap-2">
           <ExportButtons
             data={filteredMembers.map((m) => {
               const land = extras?.land.get(m.id);
@@ -827,6 +824,7 @@ const Members = () => {
               title: 'Relatório Completo de Membros',
               filename: `membros-completo-${new Date().toISOString().split('T')[0]}`,
               columns: [
+                { header: 'Matrícula', dataKey: 'registration_number', width: 10 },
                 { header: 'Nome', dataKey: 'name', width: 25 },
                 { header: 'CPF', dataKey: 'cpf', width: 15 },
                 { header: 'RG', dataKey: 'rg', width: 15 },
@@ -845,6 +843,7 @@ const Members = () => {
                   { header: 'Comunidade', dataKey: 'communities.name', width: 20 },
                   { header: 'Projeto', dataKey: 'projects.name', width: 20 },
                   { header: 'CAF/DAP', dataKey: 'caf_dap_number', width: 15 },
+                  { header: 'Validade da CAF', dataKey: 'caf_valid_until', width: 15 },
                   { header: 'Situação da CAF', dataKey: '_caf', width: 22 },
                   { header: 'Propriedade', dataKey: '_propriedade', width: 25 },
                   { header: 'Posse', dataKey: '_posse', width: 15 },
@@ -865,6 +864,10 @@ const Members = () => {
                 ]
               }}
             />
+            <Button variant="outline" onClick={() => setShowImport(true)} disabled={!extras}>
+              <Upload className="mr-2 h-4 w-4" />
+              Importar
+            </Button>
             <Button onClick={() => setShowForm(true)} className="flex items-center space-x-2">
               <Plus className="h-4 w-4" />
               <span>Novo Membro</span>
@@ -971,6 +974,17 @@ const Members = () => {
             <MembersMap members={members} onRefresh={fetchMembers} />
           </TabsContent>
         </Tabs>
+
+        {organizationId && extras && (
+          <ImportMembersDialog
+            open={showImport}
+            onOpenChange={setShowImport}
+            organizationId={organizationId}
+            members={members}
+            land={extras.land}
+            onSaved={() => { fetchMembers(); refetchExtras(); }}
+          />
+        )}
 
         <MemberDetailsModal
           isOpen={showDetailsModal}

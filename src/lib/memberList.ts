@@ -32,6 +32,7 @@ export const possessionKey = (v?: string | null) => normalizeProductName(v).repl
 export const possessionLabel = (v?: string | null) => POSSESSION_LABELS[possessionKey(v)] ?? v?.trim() ?? '';
 
 export interface LandRow {
+  id?: string;
   member_id: string;
   property_name: string | null;
   possession_type: string | null;

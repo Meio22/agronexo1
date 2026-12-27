@@ -1,136 +1,58 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrganizationId } from '@/hooks/useOrganizationId';
+import { fetchAll } from '@/lib/fetchAll';
+import type { PlanCell, PlanMember, PlanProduct, PlanRow } from '@/lib/productionPlan';
 
-export interface PlanRow {
-  id: string;
-  member_id: string;
-  product_type: string;
-  year: number;
-  month: number;
-  estimated_quantity: number;
-  unit: string | null;
-  notes: string | null;
-  member: { id: string; name: string; registration_number: string | null } | null;
-}
+interface PlanData { rows: PlanRow[]; members: PlanMember[]; products: PlanProduct[]; for: string }
 
-export interface ProductAggregate {
-  product_type: string;
-  unit: string;
-  months: number[]; // 12 entries, sum per month
-  total: number;
-  members: Array<{
-    member_id: string;
-    member_name: string;
-    months: number[];
-    total: number;
-  }>;
-}
-
-export interface MemberAggregate {
-  member_id: string;
-  member_name: string;
-  registration_number: string | null;
-  products: Array<{
-    product_type: string;
-    unit: string;
-    months: number[];
-    total: number;
-  }>;
-  total: number;
-}
-
+/** Previsão do ano, com os membros e produtos da cooperativa para montar e conferir linhas. */
 export function useProductionPlanning(year: number) {
   const organizationId = useOrganizationId();
-  const [rows, setRows] = useState<PlanRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<PlanData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const wanted = `${organizationId}|${year}`;
+
+  const load = useCallback(async (): Promise<PlanData | null> => {
+    if (!organizationId) return null;
+    const [rows, members, products] = await Promise.all([
+      fetchAll<PlanRow>((a, b) => supabase.from('member_production_plan')
+        .select('member_id, product_type, month, estimated_quantity, unit')
+        .eq('organization_id', organizationId).eq('year', year).order('id').range(a, b)),
+      fetchAll<PlanMember>((a, b) => supabase.from('members')
+        .select('id, name, registration_number, status')
+        .eq('organization_id', organizationId).order('name').order('id').range(a, b)),
+      fetchAll<PlanProduct>((a, b) => supabase.from('products')
+        .select('name, unit').eq('organization_id', organizationId).eq('is_active', true).order('name').order('id').range(a, b)),
+    ]);
+    return { rows, members, products, for: `${organizationId}|${year}` };
+  }, [organizationId, year]);
+
+  const refetch = useCallback(async () => {
+    try { setData(await load()); setFailed(false); } catch (e) { console.error('[useProductionPlanning]', e); setFailed(true); }
+  }, [load]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!organizationId) return;
-    setLoading(true);
-    (async () => {
-      const { data, error } = await supabase
-        .from('member_production_plan')
-        .select('*, member:members(id,name,registration_number)')
-        .eq('organization_id', organizationId)
-        .eq('year', year);
-      if (cancelled) return;
-      if (error) {
-        console.error('[useProductionPlanning]', error);
-        setRows([]);
-      } else {
-        setRows((data || []) as any);
-      }
-      setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
+    setFailed(false);
+    load().then((d) => { if (!cancelled) setData(d); }).catch((e) => {
+      console.error('[useProductionPlanning]', e);
+      if (!cancelled) setFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [load]);
+
+  /** Grava só as células alteradas; as demais, e o que o cooperado mudou no app, ficam como estão. */
+  const save = useCallback(async (cells: PlanCell[]) => {
+    if (!organizationId) throw new Error('Cooperativa não selecionada.');
+    for (let i = 0; i < cells.length; i += 500) {
+      const { error } = await supabase.from('member_production_plan').upsert(
+        cells.slice(i, i + 500).map(({ quantity, ...c }) => ({ ...c, year, organization_id: organizationId, estimated_quantity: quantity })),
+        { onConflict: 'member_id,product_type,year,month' },
+      );
+      if (error) throw new Error(error.code === '42501' ? 'Só administradores da cooperativa podem alterar a previsão.' : error.message);
+    }
   }, [organizationId, year]);
 
-  const byProduct = useMemo<ProductAggregate[]>(() => {
-    const map = new Map<string, ProductAggregate>();
-    for (const r of rows) {
-      if (!map.has(r.product_type)) {
-        map.set(r.product_type, {
-          product_type: r.product_type,
-          unit: r.unit || 'kg',
-          months: Array(12).fill(0),
-          total: 0,
-          members: [],
-        });
-      }
-      const agg = map.get(r.product_type)!;
-      const qty = Number(r.estimated_quantity || 0);
-      agg.months[r.month - 1] += qty;
-      agg.total += qty;
-      let m = agg.members.find((x) => x.member_id === r.member_id);
-      if (!m) {
-        m = {
-          member_id: r.member_id,
-          member_name: r.member?.name || '—',
-          months: Array(12).fill(0),
-          total: 0,
-        };
-        agg.members.push(m);
-      }
-      m.months[r.month - 1] += qty;
-      m.total += qty;
-    }
-    return Array.from(map.values()).sort((a, b) => a.product_type.localeCompare(b.product_type));
-  }, [rows]);
-
-  const byMember = useMemo<MemberAggregate[]>(() => {
-    const map = new Map<string, MemberAggregate>();
-    for (const r of rows) {
-      if (!map.has(r.member_id)) {
-        map.set(r.member_id, {
-          member_id: r.member_id,
-          member_name: r.member?.name || '—',
-          registration_number: r.member?.registration_number || null,
-          products: [],
-          total: 0,
-        });
-      }
-      const agg = map.get(r.member_id)!;
-      let p = agg.products.find((x) => x.product_type === r.product_type);
-      if (!p) {
-        p = {
-          product_type: r.product_type,
-          unit: r.unit || 'kg',
-          months: Array(12).fill(0),
-          total: 0,
-        };
-        agg.products.push(p);
-      }
-      const qty = Number(r.estimated_quantity || 0);
-      p.months[r.month - 1] += qty;
-      p.total += qty;
-      agg.total += qty;
-    }
-    return Array.from(map.values()).sort((a, b) => a.member_name.localeCompare(b.member_name));
-  }, [rows]);
-
-  return { rows, byProduct, byMember, loading };
+  return { data: data?.for === wanted ? data : null, failed, refetch, save, organizationId };
 }
