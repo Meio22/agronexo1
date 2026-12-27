@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { pedirJson } from "../_shared/ia.ts";
 import { SYSTEM_PROMPT } from "./prompt.ts";
+import { PNCP_API, dataBrasilia, emParalelo, interessaAoRadar, lerPaginas, pncpJson } from "./pncp.ts";
 import { compararChamada, mesesEntre, norm, dentroDoRaio, distanciaKm, dominioOficial, dentroDoPerfil, filtrarMesmoEstado, evidenciaValida, ufPermitida, parseLicitacaoPortal, objetoPnae, mesmoDominioOficial, variacoesDominio, caminhosComuns, saudeFonte, LINK_LICITACAO, TERMOS_PORTAL, parseCodeagro, parseResumoCodeagro, CODEAGRO_API, type Produto } from "./match.ts";
 
 const corsHeaders = {
@@ -8,8 +9,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-radar-cron, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-const PNCP = "https://pncp.gov.br/api/consulta/v1";
-const PNCP_API = "https://pncp.gov.br/api/pncp/v1";
 const AI_MODEL = "deepseek";
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 
@@ -17,21 +16,6 @@ async function sha256(s: string | Uint8Array) {
   const data = typeof s === "string" ? new TextEncoder().encode(s) : s;
   const h = await crypto.subtle.digest("SHA-256", data);
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function getJson(url: string) {
-  const r = await fetch(url, { headers: { accept: "application/json" } });
-  if (r.status === 204) return null;
-  if (!r.ok) throw new Error(`PNCP ${r.status} em ${url}`);
-  const t = await r.text();
-  return t ? JSON.parse(t) : null;
-}
-
-function isPnae(objeto: string, termos: string[]) {
-  const o = norm(objeto);
-  const hit = termos.some((t) => o.includes(norm(t)));
-  const strong = /agricultura familiar|pnae|alimentacao escolar/.test(o);
-  return hit && strong;
 }
 
 async function loadCtx(sb: SupabaseClient, org: string) {
@@ -78,87 +62,100 @@ async function syncCodeagro(sb: SupabaseClient, org: string, incluirOutros: bool
   return { novas, total: lista.length };
 }
 
-async function upsertChamada(sb: SupabaseClient, org: string, r: any, ctx: Awaited<ReturnType<typeof loadCtx>>) {
+async function upsertChamada(sb: SupabaseClient, org: string, r: any, ctx: Awaited<ReturnType<typeof loadCtx>>, fim: number) {
   const chave = `pncp:${r.numeroControlePNCP}`;
   const cnpj = r.orgaoEntidade?.cnpj, ano = r.anoCompra, seq = r.sequencialCompra;
   const { data: existing } = await sb.from("radar_chamadas").select("id, ultima_atualizacao_fonte, revisao_status").eq("organization_id", org).eq("chave", chave).maybeSingle();
-  const atual = r.dataAtualizacaoGlobal ?? r.dataAtualizacao;
-  if (existing && existing.ultima_atualizacao_fonte && new Date(existing.ultima_atualizacao_fonte) >= new Date(atual)) return "sem_mudanca";
+  const atual = dataBrasilia(r.dataAtualizacaoGlobal ?? r.dataAtualizacao)!;
+  // sem data gravada = a leitura anterior ficou pela metade: completa agora, sem tratar como retificação
+  const retificada = !!existing?.ultima_atualizacao_fonte;
+  if (existing && existing.ultima_atualizacao_fonte && new Date(existing.ultima_atualizacao_fonte) >= new Date(atual)) return { tipo: "sem_mudanca", completa: true };
 
-  let itensRaw: any[] = [];
-  try { itensRaw = (await getJson(`${PNCP_API}/orgaos/${cnpj}/compras/${ano}/${seq}/itens?pagina=1&tamanhoPagina=200`)) ?? []; } catch (_) { /* itens opcionais */ }
-  let arquivos: any[] = [];
-  try { arquivos = ((await getJson(`${PNCP_API}/orgaos/${cnpj}/compras/${ano}/${seq}/arquivos`)) ?? []).filter((a: any) => a.statusAtivo !== false); } catch (_) { /* */ }
+  let completa = true;
+  const ler = async (parte: string): Promise<any[]> => {
+    try { return (await pncpJson(`${PNCP_API}/orgaos/${cnpj}/compras/${ano}/${seq}/${parte}`, fim)) ?? []; }
+    catch (e) { if ((e as any).status !== 404) completa = false; return []; }
+  };
+  const [itensRaw, todosArquivos] = await Promise.all([ler("itens?pagina=1&tamanhoPagina=200"), ler("arquivos")]);
+  const arquivos = todosArquivos.filter((a) => a.statusAtivo !== false);
+  if (retificada && !completa) throw new Error("PNCP não entregou os itens ou arquivos da chamada");
 
   const itens = itensRaw.map((i) => ({ numero_item: i.numeroItem, descricao: i.descricao, quantidade: i.quantidade, unidade: i.unidadeMedida, preco_unitario: i.valorUnitarioEstimado, preco_total: i.valorTotal, evidencias: [{ arquivo: "PNCP (itens estruturados)", trecho: i.descricao }] }));
   const meses = mesesEntre(r.dataAberturaProposta, null);
   const cmp = compararChamada({ uf: r.unidadeOrgao?.ufSigla, municipio: r.unidadeOrgao?.municipioNome, itens }, ctx.perfil, ctx.produtos, meses);
   const ibge = r.unidadeOrgao?.codigoIbge ? String(r.unidadeOrgao.codigoIbge) : null;
   const geo = ibge ? (await sb.from("radar_municipios").select("lat,lng").eq("codigo_ibge", ibge).maybeSingle()).data : null;
-  const encerrada = r.dataEncerramentoProposta && new Date(r.dataEncerramentoProposta) < new Date();
+  const prazo = dataBrasilia(r.dataEncerramentoProposta);
+  const encerrada = !!prazo && new Date(prazo) < new Date();
   const row = {
     organization_id: org, chave, origem: "pncp", numero_controle_pncp: r.numeroControlePNCP, cnpj_comprador: cnpj, ano, sequencial: seq,
     numero: r.numeroCompra, orgao: r.orgaoEntidade?.razaoSocial, uf: r.unidadeOrgao?.ufSigla, municipio: r.unidadeOrgao?.municipioNome,
     objeto: r.objetoCompra, url_origem: `https://pncp.gov.br/app/editais/${cnpj}/${ano}/${seq}`,
-    data_publicacao: r.dataPublicacaoPncp, data_abertura: r.dataAberturaProposta, prazo_final: r.dataEncerramentoProposta,
-    status: existing ? "retificado" : encerrada ? "encerrado" : "aberto", itens, aderencia: cmp.aderencia,
+    data_publicacao: dataBrasilia(r.dataPublicacaoPncp), data_abertura: dataBrasilia(r.dataAberturaProposta), prazo_final: prazo,
+    status: encerrada ? "encerrado" : retificada ? "retificado" : "aberto", itens, aderencia: cmp.aderencia,
     comparacao: { ...cmp, fonte: "regras", meses }, resumo_compatibilidade: cmp.eliminatorios[0] ?? `${cmp.itens.filter((i) => i.status === "compativel" || i.status === "parcial").length} de ${cmp.itens.length} itens com produção confirmada`,
     codigo_ibge: ibge, lat: geo?.lat ?? null, lng: geo?.lng ?? null,
-    ultima_atualizacao_fonte: atual, ...(existing ? { revisao_status: "alterada" } : {}),
+    ultima_atualizacao_fonte: completa ? atual : null, ...(retificada ? { revisao_status: "alterada" } : {}),
   };
-  if (encerrada && existing) row.status = "encerrado";
   const { data: saved, error } = await sb.from("radar_chamadas").upsert(row, { onConflict: "organization_id,chave" }).select("id").single();
   if (error) throw error;
   const hash = await sha256(JSON.stringify({ r, itens: itensRaw, arquivos: arquivos.map((a) => [a.url, a.dataPublicacaoPncp]) }));
-  await sb.from("radar_chamada_versoes").insert({ chamada_id: saved.id, organization_id: org, tipo: existing ? "retificacao" : "captura", hash, url: row.url_origem, arquivos: arquivos.map((a) => ({ titulo: a.titulo, tipo: a.tipoDocumentoNome, url: a.url, publicado: a.dataPublicacaoPncp })), raw: r });
-  return existing ? "atualizada" : "nova";
+  await sb.from("radar_chamada_versoes").insert({ chamada_id: saved.id, organization_id: org, tipo: retificada ? "retificacao" : "captura", hash, url: row.url_origem, arquivos: arquivos.map((a) => ({ titulo: a.titulo, tipo: a.tipoDocumentoNome, url: a.url, publicado: a.dataPublicacaoPncp })), raw: r });
+  return { tipo: !existing ? "nova" : retificada ? "atualizada" : "sem_mudanca", completa };
 }
 
+/** Busca no PNCP as chamadas de um estado. Se o tempo não bastar, `parcial` vem true e uma nova execução continua de onde parou. */
 async function syncPncp(sb: SupabaseClient, org: string, soUf?: string) {
   const ctx = await loadCtx(sb, org);
-  let ufs: string[] = ctx.perfil.ufs?.length ? ctx.perfil.ufs : [];
-  if (soUf) ufs = ufs.filter((u) => u.toUpperCase() === soUf.toUpperCase());
+  const ufs = ((ctx.perfil.ufs ?? []) as string[]).map((u) => u.toUpperCase()).filter((u) => !soUf || u === soUf.toUpperCase());
   if (!ufs.length) return { erro: "Cadastre ao menos uma UF no perfil do Radar." };
-  const { data: exec } = await sb.from("radar_execucoes").insert({ organization_id: org, tipo: "pncp" }).select("id").single();
-  const { data: last } = await sb.from("radar_execucoes").select("cursor_data").eq("organization_id", org).eq("tipo", "pncp").eq("status", "ok").order("started_at", { ascending: false }).limit(1).maybeSingle();
-  const stats = { novas: 0, atualizadas: 0, sem_mudanca: 0, analisadas: 0, erros: [] as string[] };
-  const hoje = new Date();
-  const fimProposta = ymd(new Date(hoje.getFullYear() + 1, hoje.getMonth(), hoje.getDate()));
-  // janela de atualização: último cursor - 3 dias (pega retificações)
-  const ini = new Date(last?.cursor_data ?? new Date(Date.now() - 30 * 864e5)); ini.setDate(ini.getDate() - 3);
-  const seen = new Set<string>();
-  const geoCache = new Map<string, any>();
-  await ensureMunicipios(sb);
-  const handle = async (r: any) => {
-    stats.analisadas++;
-    if (seen.has(r.numeroControlePNCP) || !isPnae(r.objetoCompra ?? "", ctx.perfil.termos_busca ?? [])) return;
-    seen.add(r.numeroControlePNCP);
-    if (!dentroDoPerfil(r.unidadeOrgao?.ufSigla, r.unidadeOrgao?.municipioNome, ctx.perfil)) { seen.delete(r.numeroControlePNCP); return; }
-    try { const res = await upsertChamada(sb, org, r, ctx); (stats as any)[res === "nova" ? "novas" : res === "atualizada" ? "atualizadas" : "sem_mudanca"]++; }
-    catch (e) { stats.erros.push(String((e as Error).message ?? e)); }
-  };
+  const fim = Date.now() + 110_000; // a função é encerrada pelo Supabase aos 150 s
+  const total = { novas: 0, atualizadas: 0, sem_mudanca: 0, analisadas: 0, encontradas: 0, parcial: false, erros: [] as string[] };
+  try { await ensureMunicipios(sb); } catch (e) { console.warn("municípios", e); } // só o mapa depende disto
   for (const uf of ufs) {
-    // 1) oportunidades ainda abertas
-    for (let p = 1; p <= 40; p++) {
-      try {
-        const d = await getJson(`${PNCP}/contratacoes/proposta?dataFinal=${fimProposta}&uf=${uf}&pagina=${p}&tamanhoPagina=50`);
-        for (const r of d?.data ?? []) await handle(r);
-        if (!d || p >= (d.totalPaginas ?? 1)) break;
-      } catch (e) { stats.erros.push(String((e as Error).message)); break; }
-    }
-    // 2) atualizações recentes (retificações/resultados) por modalidade
-    for (const mod of ctx.perfil.modalidades ?? [8, 9, 12]) {
-      for (let p = 1; p <= 10; p++) {
+    const { data: exec, error } = await sb.from("radar_execucoes").insert({ organization_id: org, tipo: "pncp", detalhes: { uf } }).select("id").single();
+    if (error) throw error;
+    const st = { uf, novas: 0, atualizadas: 0, sem_mudanca: 0, analisadas: 0, encontradas: 0, parcial: false, erros: [] as string[] };
+    const vistos = new Set<string>();
+    const prioridade: number[] = ctx.perfil.modalidades?.length ? ctx.perfil.modalidades : [8, 9, 12];
+    const guardar = async (registros: any[]) => {
+      st.analisadas += registros.length;
+      const alvo = registros.filter((r) => {
+        if (vistos.has(r.numeroControlePNCP) || !interessaAoRadar(r.objetoCompra, ctx.perfil.termos_busca) || !dentroDoPerfil(r.unidadeOrgao?.ufSigla, r.unidadeOrgao?.municipioNome, ctx.perfil)) return false;
+        vistos.add(r.numeroControlePNCP); return true;
+      }).sort((a, b) => Number(prioridade.includes(b.modalidadeId)) - Number(prioridade.includes(a.modalidadeId)));
+      st.encontradas += alvo.length;
+      const faltaram = await emParalelo(alvo, 3, fim, async (r) => {
         try {
-          const d = await getJson(`${PNCP}/contratacoes/atualizacao?dataInicial=${ymd(ini)}&dataFinal=${ymd(hoje)}&codigoModalidadeContratacao=${mod}&uf=${uf}&pagina=${p}&tamanhoPagina=50`);
-          for (const r of d?.data ?? []) await handle(r);
-          if (!d || p >= (d.totalPaginas ?? 1)) break;
-        } catch (e) { stats.erros.push(String((e as Error).message)); break; }
-      }
+          const res = await upsertChamada(sb, org, r, ctx, fim);
+          if (res.tipo === "sem_mudanca") st.sem_mudanca++; else if (res.tipo === "atualizada") st.atualizadas++; else st.novas++;
+          if (!res.completa) { st.parcial = true; st.erros.push("PNCP não entregou os itens ou arquivos de uma chamada"); }
+        } catch (e) { st.parcial = true; st.erros.push(String((e as Error).message ?? e)); }
+      });
+      if (faltaram) st.parcial = true;
+    };
+    const hoje = new Date();
+    // 1) recebendo propostas agora, em qualquer modalidade
+    const abertas = await lerPaginas("/contratacoes/proposta", { dataFinal: ymd(new Date(hoje.getTime() + 365 * 864e5)), uf }, fim);
+    st.erros.push(...abertas.erros); if (!abertas.completo) st.parcial = true;
+    await guardar(abertas.registros);
+    // 2) alteradas desde a última busca completa deste estado (3 dias de folga para retificações)
+    const { data: last } = await sb.from("radar_execucoes").select("cursor_data").eq("organization_id", org).eq("tipo", "pncp").eq("status", "ok").eq("detalhes->>uf", uf).order("started_at", { ascending: false }).limit(1).maybeSingle();
+    const desde = new Date(Math.max(last?.cursor_data ? new Date(last.cursor_data).getTime() - 3 * 864e5 : 0, hoje.getTime() - (last?.cursor_data ? 30 : 7) * 864e5));
+    for (const mod of prioridade) {
+      const alt = await lerPaginas("/contratacoes/atualizacao", { dataInicial: ymd(desde), dataFinal: ymd(hoje), codigoModalidadeContratacao: mod, uf }, fim);
+      st.erros.push(...alt.erros); if (!alt.completo) st.parcial = true;
+      await guardar(alt.registros);
     }
+    await sb.from("radar_chamadas").update({ status: "encerrado" }).eq("organization_id", org).eq("origem", "pncp").eq("uf", uf).in("status", ["aberto", "retificado"]).lt("prazo_final", hoje.toISOString());
+    const falhou = !st.analisadas && st.erros.length > 0;
+    await sb.from("radar_execucoes").update({ status: falhou ? "erro" : st.parcial ? "parcial" : "ok", cursor_data: st.parcial ? null : hoje.toISOString().slice(0, 10), detalhes: { ...st, erros: [...new Set(st.erros)].slice(0, 10) }, finished_at: new Date().toISOString() }).eq("id", exec.id);
+    for (const k of ["novas", "atualizadas", "sem_mudanca", "analisadas", "encontradas"] as const) total[k] += st[k];
+    total.parcial ||= st.parcial; total.erros.push(...st.erros);
   }
-  await sb.from("radar_execucoes").update({ status: stats.erros.length && !seen.size ? "erro" : "ok", cursor_data: hoje.toISOString().slice(0, 10), detalhes: { ...stats, erros: stats.erros.slice(0, 10) }, finished_at: new Date().toISOString() }).eq("id", exec!.id);
-  return stats;
+  const erros = [...new Set(total.erros)].slice(0, 10);
+  if (!total.analisadas && erros.length) return { ...total, erros, erro: `${erros[0]}. Tente de novo em alguns minutos.` };
+  return { ...total, erros };
 }
 
 const PORTAL_PROMPT = `Você lê o texto de uma página oficial (prefeitura, diário oficial, secretaria) e identifica SOMENTE chamadas públicas/licitações/dispensas/credenciamentos para aquisição de gêneros alimentícios para alimentação escolar (PNAE) ou da agricultura familiar. Ignore outras compras. Para cada uma, copie em "evidencia" um trecho LITERAL do texto (mín. 20 caracteres) que a comprove. Não invente nada que não esteja no texto. Responda somente JSON: {"chamadas":[{"numero":"","objeto":"","municipio":"","uf":"","prazo_final":"AAAA-MM-DD ou null","url":"link do edital se houver no texto ou null","evidencia":""}]}`;
@@ -584,7 +581,12 @@ Deno.serve(async (req) => {
       const out: any = {};
       // dispara uma execução separada por cooperativa/UF para não estourar recursos
       const self = `${Deno.env.get("SUPABASE_URL")}/functions/v1/radar-pnae`;
-      if (body.org && body.uf) return json(await syncPncp(sb, body.org, body.uf));
+      if (body.org && body.uf) {
+        const r = await syncPncp(sb, body.org, body.uf);
+        const vez = Number(body.vez ?? 1);
+        if ((r as any).parcial && vez < 3) { fetch(self, { method: "POST", headers: { "Content-Type": "application/json", "x-radar-cron": cronHdr }, body: JSON.stringify({ org: body.org, uf: body.uf, vez: vez + 1 }) }).catch(() => {}); await new Promise((res) => setTimeout(res, 1000)); }
+        return json(r);
+      }
       if (body.org && body.portais) return json(await syncPortais(sb, body.org, 12));
       if (body.org && body.web) {
         const r = await syncWeb(sb, body.org, Number(body.offset ?? 0), 8);

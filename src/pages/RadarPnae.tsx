@@ -21,6 +21,7 @@ import PnaeGuidelines from './PnaeGuidelines';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ProjetoVenda } from '@/components/radar/ProjetoVenda';
 
 const db = supabase as any;
@@ -33,6 +34,7 @@ const STATUS_ITEM: Record<string, { label: string; variant: 'default' | 'seconda
   incompativel: { label: 'Incompatível', variant: 'destructive' },
 };
 const toList = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '—');
 const diasAte = (d?: string | null) => (d ? Math.ceil((new Date(d).getTime() - Date.now()) / 864e5) : null);
 
@@ -98,7 +100,7 @@ export default function RadarPnae() {
             <TabsTrigger value="fontes">Fontes</TabsTrigger>
             <TabsTrigger value="diretrizes">Diretrizes PNAE</TabsTrigger>
           </TabsList>
-          <TabsContent value="oportunidades"><Oportunidades org={org} /></TabsContent>
+          <TabsContent value="oportunidades"><Oportunidades org={org} abrirPerfil={() => setTab('perfil')} /></TabsContent>
           <TabsContent value="perfil"><Perfil org={org} /></TabsContent>
           <TabsContent value="produtos"><Produtos org={org} /></TabsContent>
           <TabsContent value="fontes"><Fontes org={org} /></TabsContent>
@@ -112,7 +114,7 @@ export default function RadarPnae() {
   );
 }
 
-function Oportunidades({ org }: { org: string }) {
+function Oportunidades({ org, abrirPerfil }: { org: string; abrirPerfil: () => void }) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -124,6 +126,7 @@ function Oportunidades({ org }: { org: string }) {
   const [pageSize, setPageSize] = useState(20);
   const [view, setView] = useState<'lista' | 'mapa'>('lista');
   const [perfil, setPerfil] = useState<any | null>(null);
+  const [carregou, setCarregou] = useState(false);
   const [fAno, setFAno] = useState('todos'); const [fStatus, setFStatus] = useState('todos'); const [fPrazo, setFPrazo] = useState('todos');
   const [semVolume, setSemVolume] = useState(0); const [recalc, setRecalc] = useState(false);
   const [fUf, setFUf] = useState('todos'); const [codeagroOutros, setCodeagroOutros] = useState(false);
@@ -134,10 +137,10 @@ function Oportunidades({ org }: { org: string }) {
       db.from('radar_chamadas').select('*').eq('organization_id', org).order('aderencia', { ascending: false, nullsFirst: false }).limit(500),
       db.from('radar_execucoes').select('*').eq('organization_id', org).order('started_at', { ascending: false }).limit(1).maybeSingle(),
     ]);
-    const { data: pf } = await db.from('radar_perfil').select('base_lat,base_lng,raio_km,base_municipio,ufs,municipios').eq('organization_id', org).maybeSingle();
+    const { data: pf, error: pfErro } = await db.from('radar_perfil').select('base_lat,base_lng,raio_km,base_municipio,ufs,municipios').eq('organization_id', org).maybeSingle();
     const { data: pr } = await db.from('radar_produtos').select('volume_mensal').eq('organization_id', org);
     setSemVolume((pr ?? []).filter((p: any) => !Object.values(p.volume_mensal ?? {}).some((v: any) => Number(v) > 0)).length);
-    setRows(data ?? []); setLastExec(ex); setPerfil(pf); setLoading(false);
+    setRows(data ?? []); setLastExec(ex); setPerfil(pf); setCarregou(!pfErro); setLoading(false);
   };
   useEffect(() => { load(); }, [org]);
 
@@ -147,14 +150,21 @@ function Oportunidades({ org }: { org: string }) {
       const doPerfil: string[] = perfil?.ufs ?? [];
       const ufs: string[] = fUf !== 'todos' ? [fUf] : doPerfil;
       if (!ufs.length) { toast.error('Cadastre ao menos uma UF no perfil do Radar.'); return; }
-      let novas = 0, atualizadas = 0;
+      let novas = 0, atualizadas = 0, falhou = false;
       for (const uf of ufs) {
         toast.message(`Buscando chamadas em ${uf}…`);
         try {
-          const r = await invoke({ action: 'sync', organization_id: org, uf });
-          if (r.pncp?.erro) toast.error(`${uf}: ${r.pncp.erro}`);
-          else { novas += r.pncp?.novas ?? 0; atualizadas += r.pncp?.atualizadas ?? 0; }
-        } catch (e: any) { toast.error(`${uf}: ${e.message}`); }
+          // busca longa volta como "parcial": repetir continua de onde parou
+          let r: any;
+          for (let vez = 1; vez <= 3; vez++) {
+            r = (await invoke({ action: 'sync', organization_id: org, uf })).pncp;
+            novas += r?.novas ?? 0; atualizadas += r?.atualizadas ?? 0;
+            if (r?.erro || !r?.parcial) break;
+            if (vez < 3) toast.message(`${uf}: o PNCP está lento, continuando a busca…`);
+          }
+          if (r?.erro) { falhou = true; toast.error(`${uf}: ${r.erro}`); }
+          else if (r?.parcial) { falhou = true; toast.warning(`${uf}: o PNCP não entregou tudo. Clique em "Buscar agora" mais tarde para completar.`); }
+        } catch (e: any) { falhou = true; toast.error(`${uf}: ${e.message}`); }
       }
       if (ufs.some((u) => u.toUpperCase() === 'SP')) {
         try {
@@ -183,7 +193,7 @@ function Oportunidades({ org }: { org: string }) {
         novas += web;
         if (web) toast.success(`${web} chamada(s) encontradas na pesquisa web.`);
       } catch (e: any) { toast.error(`Pesquisa web: ${e.message}`); }
-      toast.success(`Busca concluída: ${novas} novas, ${atualizadas} alteradas.`);
+      (falhou ? toast.message : toast.success)(`Busca ${falhou ? 'terminada com falhas' : 'concluída'}: ${novas} novas, ${atualizadas} alteradas.`);
       await load();
     } catch (e: any) { toast.error(e.message); } finally { setSyncing(false); }
   };
@@ -228,11 +238,17 @@ function Oportunidades({ org }: { org: string }) {
 
   return (
     <div className="space-y-4 mt-4">
+      {carregou && !perfil?.ufs?.length && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-primary p-3 text-sm">
+          A busca no PNCP está parada: falta escolher os estados atendidos pela cooperativa.
+          <Button size="sm" onClick={abrirPerfil}>Escolher estados</Button>
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-4">
         <Card><CardHeader className="pb-2"><CardDescription>Chamadas encontradas</CardDescription><CardTitle>{rows.length}</CardTitle></CardHeader></Card>
         <Card><CardHeader className="pb-2"><CardDescription>Com aderência</CardDescription><CardTitle>{rows.filter((r) => r.aderencia > 0).length}</CardTitle></CardHeader></Card>
         <Card><CardHeader className="pb-2"><CardDescription>Prazo em até 7 dias</CardDescription><CardTitle className={urgentes ? 'text-destructive' : ''}>{urgentes}</CardTitle></CardHeader></Card>
-        <Card><CardHeader className="pb-2"><CardDescription>Última busca</CardDescription><CardTitle className="text-base">{fmtDate(lastExec?.finished_at ?? lastExec?.started_at)}</CardTitle></CardHeader></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Última busca</CardDescription><CardTitle className="text-base">{fmtDate(lastExec?.finished_at ?? lastExec?.started_at)}{lastExec?.status === 'erro' ? ' (falhou)' : lastExec?.status === 'parcial' ? ' (incompleta)' : ''}</CardTitle></CardHeader></Card>
       </div>
       <div className="grid gap-4 md:grid-cols-5">
         <Card><CardHeader className="pb-2"><CardDescription>Valor total encontrado</CardDescription><CardTitle className="text-xl">{fmtBRL(tot.total)}</CardTitle></CardHeader></Card>
@@ -269,7 +285,7 @@ function Oportunidades({ org }: { org: string }) {
         <div className="flex-1" />
         <Tabs value={view} onValueChange={(v) => setView(v as any)}><TabsList><TabsTrigger value="lista">Lista</TabsTrigger><TabsTrigger value="mapa"><MapPin className="h-4 w-4 mr-1" />Mapa</TabsTrigger></TabsList></Tabs>
         {(fUf === 'SP' || (fUf === 'todos' && ((perfil?.ufs ?? []) as string[]).some((u) => String(u).toUpperCase() === 'SP'))) && <label className="flex items-center gap-2 text-sm"><Switch checked={codeagroOutros} onCheckedChange={setCodeagroOutros} />Incluir PPAIS/PAA</label>}
-        <Button onClick={sync} disabled={syncing}><RefreshCw className={`h-4 w-4 mr-2 ${syncing ? 'animate-spin' : ''}`} />{syncing ? 'Buscando… (pode levar alguns minutos)' : 'Buscar agora'}</Button>
+        <Button onClick={sync} disabled={syncing || !perfil?.ufs?.length}><RefreshCw className={`h-4 w-4 mr-2 ${syncing ? 'animate-spin' : ''}`} />{syncing ? 'Buscando… (pode levar alguns minutos)' : 'Buscar agora'}</Button>
       </div>
       {view === 'mapa' ? <MapaOportunidades rows={list} perfil={perfil} onOpen={setSel} /> : (<>
       <Card>
@@ -429,28 +445,38 @@ function Section({ title, items }: { title: string; items?: any[] }) {
 
 function Perfil({ org }: { org: string }) {
   const [p, setP] = useState<any>(null);
+  const [pronto, setPronto] = useState<boolean | null>(null); // null = carregando, false = falhou
   const [f, setF] = useState({ ufs: '', municipios: '', certificacoes: '', documentos: '', capacidade_entrega: '', beneficiamento: false, monitor_ativo: false, termos_busca: '' });
   useEffect(() => {
-    db.from('radar_perfil').select('*').eq('organization_id', org).maybeSingle().then(async ({ data }: any) => {
+    db.from('radar_perfil').select('*').eq('organization_id', org).maybeSingle().then(async ({ data, error }: any) => {
+      if (error) { setPronto(false); return; }
       let d = data;
       if (!d) {
         const { data: o } = await supabase.from('organizations').select('state, city').eq('id', org).maybeSingle();
-        d = { ufs: o?.state ? [o.state] : [], municipios: o?.city ? [o.city] : [], certificacoes: [], documentos: [], termos_busca: ['agricultura familiar', 'pnae', 'alimentação escolar', 'gêneros alimentícios'], beneficiamento: false, monitor_ativo: false };
+        d = { ufs: o?.state ? [o.state] : [], municipios: [], certificacoes: [], documentos: [], termos_busca: ['agricultura familiar', 'pnae', 'alimentação escolar', 'gêneros alimentícios'], beneficiamento: false, monitor_ativo: false };
       }
       setP(data);
       setF({ ufs: (d.ufs ?? []).join(', '), municipios: (d.municipios ?? []).join(', '), certificacoes: (d.certificacoes ?? []).join(', '), documentos: (d.documentos ?? []).join(', '), capacidade_entrega: d.capacidade_entrega ?? '', beneficiamento: !!d.beneficiamento, monitor_ativo: d.monitor_ativo !== false, termos_busca: (d.termos_busca ?? []).join(', ') });
+      setPronto(true);
     });
   }, [org]);
+  const ufs = toList(f.ufs).map((u) => u.toUpperCase()).filter((u) => UFS.includes(u));
   const save = async () => {
-    const row = { organization_id: org, ufs: toList(f.ufs).map((u) => u.toUpperCase().slice(0, 2)), municipios: toList(f.municipios), certificacoes: toList(f.certificacoes), documentos: toList(f.documentos), capacidade_entrega: f.capacidade_entrega || null, beneficiamento: f.beneficiamento, monitor_ativo: f.monitor_ativo, termos_busca: toList(f.termos_busca) };
+    if (!ufs.length) { toast.error('Escolha ao menos um estado.'); return; }
+    const row = { organization_id: org, ufs, municipios: toList(f.municipios), certificacoes: toList(f.certificacoes), documentos: toList(f.documentos), capacidade_entrega: f.capacidade_entrega || null, beneficiamento: f.beneficiamento, monitor_ativo: f.monitor_ativo, termos_busca: toList(f.termos_busca) };
     const { error } = await db.from('radar_perfil').upsert(row, { onConflict: 'organization_id' });
     if (error) toast.error(error.message); else { toast.success('Perfil salvo.'); setP(row); }
   };
+  // sem os dados carregados, salvar apagaria o perfil existente
+  if (!pronto) return <p role={pronto === false ? 'alert' : 'status'} className="mt-4 text-sm text-muted-foreground">{pronto === false ? 'Não foi possível carregar o perfil. Recarregue a página.' : 'Carregando perfil…'}</p>;
   return (
     <>
-    <Card className="mt-4"><CardHeader><CardTitle>Área e capacidade de atendimento</CardTitle><CardDescription>Usado para filtrar chamadas e aplicar as regras eliminatórias.{!p && ' Sugerimos a UF e o município da cooperativa — revise e salve.'}</CardDescription></CardHeader>
+    <Card className="mt-4"><CardHeader><CardTitle>Área e capacidade de atendimento</CardTitle><CardDescription>Usado para filtrar chamadas e aplicar as regras eliminatórias.{!p && ' Escolha ao menos um estado e salve para ligar a busca no PNCP.'}</CardDescription></CardHeader>
       <CardContent className="grid md:grid-cols-2 gap-4">
-        <div><Label>UFs atendidas (ex.: GO, TO)</Label><Input value={f.ufs} onChange={(e) => setF({ ...f, ufs: e.target.value })} /></div>
+        <div><Label id="radar-ufs">Estados atendidos</Label>
+          <ToggleGroup type="multiple" size="sm" variant="outline" aria-labelledby="radar-ufs" className="flex-wrap justify-start mt-1" value={ufs} onValueChange={(v) => setF({ ...f, ufs: v.join(', ') })}>
+            {UFS.map((u) => <ToggleGroupItem key={u} value={u} className="w-11 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{u}</ToggleGroupItem>)}
+          </ToggleGroup></div>
         <div><Label>Municípios que consegue atender (vazio = toda a UF)</Label><Textarea rows={2} value={f.municipios} onChange={(e) => setF({ ...f, municipios: e.target.value })} /></div>
         <div><Label>Documentos que a cooperativa possui</Label><Textarea rows={3} value={f.documentos} onChange={(e) => setF({ ...f, documentos: e.target.value })} placeholder="CAF jurídica, CND federal, CND estadual, alvará sanitário…" /></div>
         <div><Label>Certificações</Label><Textarea rows={3} value={f.certificacoes} onChange={(e) => setF({ ...f, certificacoes: e.target.value })} placeholder="Orgânico, SIM, SIE…" /></div>
