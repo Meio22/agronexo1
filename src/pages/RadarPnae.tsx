@@ -102,7 +102,10 @@ export default function RadarPnae() {
           <TabsContent value="perfil"><Perfil org={org} /></TabsContent>
           <TabsContent value="produtos"><Produtos org={org} /></TabsContent>
           <TabsContent value="fontes"><Fontes org={org} /></TabsContent>
-          <TabsContent value="diretrizes"><PnaeGuidelines /></TabsContent>
+          <TabsContent value="diretrizes">
+            <p className="my-4 text-sm text-muted-foreground">Quanto cada município compra da agricultura familiar: <a className="text-foreground underline" href="https://www.gov.br/fnde/pt-br/acesso-a-informacao/acoes-e-programas/programas/pnae/consultas/pnae-dados-da-agricultura-familiar" target="_blank" rel="noreferrer">ver o painel oficial do FNDE</a>. Os dados mais recentes podem ser de anos anteriores.</p>
+            <PnaeGuidelines />
+          </TabsContent>
         </Tabs>
       )}
     </div>
