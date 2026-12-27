@@ -34,7 +34,7 @@ const defaultFilters = (): MovementFilters => ({
 });
 
 const CashFlow = () => {
-  const [activeTab, setActiveTab] = useState('movements');
+  const [activeTab, setActiveTab] = useState(() => (new URLSearchParams(window.location.search).get('aba') === 'quota' ? 'quota' : 'movements'));
   const orgId = useOrganizationId();
   const { data: regras } = useRegras(orgId);
   const [regrasAbertas, setRegrasAbertas] = useState(false);
@@ -321,7 +321,7 @@ const CashFlow = () => {
       />
 
 
-      <Tabs defaultValue="movements" className="space-y-4" onValueChange={setActiveTab}>
+      <Tabs value={activeTab} className="space-y-4" onValueChange={setActiveTab}>
         <TabsList className="flex flex-wrap h-auto gap-1">
           <TabsTrigger value="movements" className="flex items-center gap-1">
             <ArrowRightLeft className="h-4 w-4" />

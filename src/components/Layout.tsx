@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { usePageAccess } from '@/hooks/usePageAccess';
+import { useAlertas } from '@/hooks/useAvisos';
+import { urgentes } from '@/lib/alertas';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { OrganizationSwitcher } from '@/components/OrganizationSwitcher';
 import { WeatherWidget } from '@/components/WeatherWidget';
@@ -27,7 +29,7 @@ const Layout = ({
     isExternalUser
   } = useUserProfile();
   const { canAccess } = usePageAccess(profile);
-  const { organizationRole } = useOrganization();
+  const { organizationRole, currentOrganization } = useOrganization();
   
   const location = useLocation();
 
@@ -107,6 +109,9 @@ const Layout = ({
   }];
 
   const menuItems = isExternalUser() ? externalUserMenuItems : internalMenuItems.filter((item) => canAccess(item.path));
+  const { alertas, documentos } = useAlertas(currentOrganization?.id, canAccess, !!profile && !isExternalUser() && (canAccess('/notifications') || canAccess('/documentos-cooperativa')));
+  // Contadores do menu: alertas urgentes e documentos vencidos ou perto de vencer
+  const contadores: Record<string, [number, string]> = { '/notifications': [urgentes(alertas), 'alertas urgentes'], '/documentos-cooperativa': [documentos, 'documentos vencidos ou perto de vencer'] };
   const current = findNavItem(menuItems, location.pathname);
   const initials = (profile?.name ?? '').split(' ').filter(Boolean).slice(0, 2).map((n) => n[0]).join('').toUpperCase();
   const handleSignOut = async () => {
@@ -128,6 +133,7 @@ const Layout = ({
                       {items.map((item) => <Link key={item.path} to={item.path} className={`flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[14.5px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent ${location.pathname === item.path ? 'bg-sidebar-accent font-bold shadow-[inset_3px_0_0_hsl(var(--sidebar-primary))]' : ''}`}>
                           <item.icon className="h-[18px] w-[18px] shrink-0" />
                           {item.label}
+                          {contadores[item.path]?.[0] > 0 && <span className="ml-auto min-w-5 rounded-full bg-warning px-1.5 text-center text-[11.5px] font-bold leading-5 text-band">{contadores[item.path][0]}<span className="sr-only"> {contadores[item.path][1]}</span></span>}
                         </Link>)}
                     </div>)}
                 </nav>

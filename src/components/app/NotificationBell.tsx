@@ -61,7 +61,7 @@ export default function NotificationBell() {
                       {!n.read_at && <span className="mt-1.5 h-2 w-2 rounded-full bg-primary flex-shrink-0" />}
                       <div className="min-w-0 flex-1">
                         <div className="font-medium text-sm">{n.title}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{n.body}</div>
+                        <div className="text-xs text-muted-foreground mt-0.5 whitespace-pre-line">{n.body}</div>
                         <div className="text-[10px] text-muted-foreground mt-1">
                           {formatDistanceToNow(new Date(n.created_at), { addSuffix: true, locale: ptBR })}
                         </div>

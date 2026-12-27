@@ -38,7 +38,11 @@ interface MemberOrg {
 const Members = () => {
   const { organizationId, loading: orgLoading } = useOrganizationQuery();
   const [members, setMembers] = useState<Member[]>([]);
-  const [filters, setFilters] = useState<MemberFilters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<MemberFilters>(() => {
+    // Atalhos dos alertas: /members?caf=regularizar e /members?produto=nenhum
+    const q = new URLSearchParams(window.location.search);
+    return { ...EMPTY_FILTERS, caf: q.get('caf') === CAF_TO_FIX ? CAF_TO_FIX : '', product: q.get('produto') === 'nenhum' ? NONE : '' };
+  });
   const { extras, failed: extrasFailed, refetch: refetchExtras } = useMemberExtras(organizationId);
   const today = todaySaoPaulo();
   const [showImport, setShowImport] = useState(false);

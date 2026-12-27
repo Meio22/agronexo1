@@ -1533,6 +1533,98 @@ export type Database = {
           },
         ]
       }
+      cooperative_document_versions: {
+        Row: {
+          document_id: string
+          document_number: string | null
+          expiry_date: string | null
+          file_name: string | null
+          file_path: string | null
+          id: string
+          issue_date: string | null
+          issuer: string | null
+          notes: string | null
+          organization_id: string
+          replaced_at: string
+          replaced_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          document_id: string
+          document_number?: string | null
+          expiry_date?: string | null
+          file_name?: string | null
+          file_path?: string | null
+          id?: string
+          issue_date?: string | null
+          issuer?: string | null
+          notes?: string | null
+          organization_id: string
+          replaced_at?: string
+          replaced_by?: string | null
+          version: number
+        }
+        Update: {
+          document_id?: string
+          document_number?: string | null
+          expiry_date?: string | null
+          file_name?: string | null
+          file_path?: string | null
+          id?: string
+          issue_date?: string | null
+          issuer?: string | null
+          notes?: string | null
+          organization_id?: string
+          replaced_at?: string
+          replaced_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
+      qualification_items: {
+        Row: {
+          created_at: string
+          document_id: string | null
+          document_types: string[]
+          id: string
+          item_key: string | null
+          name: string
+          not_applicable: boolean
+          notes: string | null
+          organization_id: string
+          per_call: boolean
+          position: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          document_id?: string | null
+          document_types?: string[]
+          id?: string
+          item_key?: string | null
+          name: string
+          not_applicable?: boolean
+          notes?: string | null
+          organization_id: string
+          per_call?: boolean
+          position?: number
+        }
+        Update: {
+          created_at?: string
+          document_id?: string | null
+          document_types?: string[]
+          id?: string
+          item_key?: string | null
+          name?: string
+          not_applicable?: boolean
+          notes?: string | null
+          organization_id?: string
+          per_call?: boolean
+          position?: number
+        }
+        Relationships: []
+      }
       cooperative_documents: {
         Row: {
           created_at: string
@@ -1550,6 +1642,7 @@ export type Database = {
           notes: string | null
           organization_id: string
           updated_at: string
+          version: number
         }
         ComputedFields: never
         Insert: {
@@ -1568,6 +1661,7 @@ export type Database = {
           notes?: string | null
           organization_id: string
           updated_at?: string
+          version?: number
         }
         Update: {
           created_at?: string
@@ -1585,6 +1679,7 @@ export type Database = {
           notes?: string | null
           organization_id?: string
           updated_at?: string
+          version?: number
         }
         Relationships: [
           {
@@ -4060,12 +4155,15 @@ export type Database = {
         Row: {
           audience: string
           audience_filter: NonNullable<Json>
+          audience_label: string | null
           body: string
+          channels: string[]
           created_at: string
           created_by: string | null
           id: string
           link: string | null
           organization_id: string
+          recipients: string[]
           sent_count: number
           title: string
         }
@@ -4073,24 +4171,30 @@ export type Database = {
         Insert: {
           audience?: string
           audience_filter?: NonNullable<Json>
+          audience_label?: string | null
           body: string
+          channels?: string[]
           created_at?: string
           created_by?: string | null
           id?: string
           link?: string | null
           organization_id: string
+          recipients?: string[]
           sent_count?: number
           title: string
         }
         Update: {
           audience?: string
           audience_filter?: NonNullable<Json>
+          audience_label?: string | null
           body?: string
+          channels?: string[]
           created_at?: string
           created_by?: string | null
           id?: string
           link?: string | null
           organization_id?: string
+          recipients?: string[]
           sent_count?: number
           title?: string
         }
@@ -4103,6 +4207,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      notification_whatsapp: {
+        Row: {
+          campaign_id: string
+          error: string | null
+          member_id: string
+          organization_id: string
+          phone: string
+          sent_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          error?: string | null
+          member_id: string
+          organization_id: string
+          phone: string
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          campaign_id?: string
+          error?: string | null
+          member_id?: string
+          organization_id?: string
+          phone?: string
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: []
       }
       organization_api_limits: {
         Row: {
@@ -7965,6 +8100,12 @@ export type Database = {
       }
       cota_quitar_com_entrada: { Args: { _inflow_id: string }; Returns: undefined }
       desfazer_cota: { Args: { _quota_payment_id: string }; Returns: undefined }
+      alertas_da_cooperativa: { Args: { _org: string }; Returns: Json }
+      aviso_destinatarios: { Args: { _ids?: string[] | null; _org: string; _tipo: string; _valor?: string | null }; Returns: Json }
+      aviso_opcoes: { Args: { _org: string }; Returns: Json }
+      aviso_pessoas: { Args: { _campaign: string }; Returns: Json }
+      avisos_enviados: { Args: { _org: string }; Returns: Json }
+      renovar_documento: { Args: { _arquivo: string | null; _emissao: string | null; _emissor: string; _id: string; _nome_arquivo: string | null; _numero: string; _obs: string; _validade: string | null }; Returns: number }
       desfazer_desconto: { Args: { _discount_id: string }; Returns: undefined }
       receber_cota: { Args: { _data: string; _member_id: string; _metodo: string; _valor: number }; Returns: string }
       generate_client_alerts: {
@@ -8093,6 +8234,14 @@ export type Database = {
         | "laudo_bombeiros"
         | "avcb"
         | "outro"
+        | "cnpj"
+        | "caf_juridica"
+        | "estatuto"
+        | "regimento"
+        | "ata_posse"
+        | "ata_assembleia"
+        | "declaracao_producao"
+        | "declaracao_limite"
       government_program_type: "PAA" | "PNAE" | "BOTH"
       lead_prioridade: "baixa" | "media" | "alta"
       lead_status:
@@ -8278,6 +8427,14 @@ export const Constants = {
         "laudo_bombeiros",
         "avcb",
         "outro",
+        "cnpj",
+        "caf_juridica",
+        "estatuto",
+        "regimento",
+        "ata_posse",
+        "ata_assembleia",
+        "declaracao_producao",
+        "declaracao_limite",
       ],
       government_program_type: ["PAA", "PNAE", "BOTH"],
       lead_prioridade: ["baixa", "media", "alta"],

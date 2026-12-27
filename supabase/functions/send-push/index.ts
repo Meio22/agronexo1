@@ -50,8 +50,24 @@ Deno.serve(async (req) => {
     if (!hasAccess) return json({ error: "Sem acesso à organização" }, 403);
   }
 
+  // Só cooperados desta cooperativa. Em lotes: uma lista longa não cabe no endereço da consulta.
+  const pedidos = [...new Set(member_ids.map(String))];
+  const lotes = Array.from({ length: Math.ceil(pedidos.length / 100) }, (_, i) => pedidos.slice(i * 100, (i + 1) * 100));
+  const ids: string[] = [];
+  const tokens: { id: string; token: string }[] = [];
+  for (const lote of lotes) {
+    const [m, t] = await Promise.all([
+      supabase.from("members").select("id").eq("organization_id", organization_id).in("id", lote),
+      supabase.from("member_push_tokens").select("id, token, members!inner(organization_id)").eq("members.organization_id", organization_id).in("member_id", lote),
+    ]);
+    if (m.error) return json({ error: m.error.message }, 500);
+    ids.push(...(m.data || []).map((x: { id: string }) => x.id));
+    tokens.push(...((t.data || []) as unknown as { id: string; token: string }[]));
+  }
+  if (!ids.length) return json({ error: "Nenhum destinatário encontrado" }, 400);
+
   // 1) Insert in-app notifications
-  const rows = member_ids.map((mid: string) => ({
+  const { error: insertError } = await supabase.from("member_notifications").insert(ids.map((mid) => ({
     organization_id,
     member_id: mid,
     title,
@@ -59,22 +75,17 @@ Deno.serve(async (req) => {
     type: type || "system",
     link: link || null,
     data: data || {},
-  }));
-  await supabase.from("member_notifications").insert(rows);
+  })));
+  if (insertError) return json({ error: insertError.message }, 500);
 
-  // 2) Fetch push subscriptions
-  const { data: tokens } = await supabase
-    .from("member_push_tokens")
-    .select("id, token, member_id")
-    .in("member_id", member_ids);
-
+  // 2) Push no celular de quem ativou
   let sent = 0, failed = 0;
   const stalePruneIds: string[] = [];
-  for (const row of tokens || []) {
+  const pushPayload = JSON.stringify({ title, body, link: link || "/", data: data || {} });
+  const enviar = async (row: { id: string; token: string }) => {
     let sub: any;
-    try { sub = JSON.parse(row.token); } catch { stalePruneIds.push(row.id); continue; }
+    try { sub = JSON.parse(row.token); } catch { stalePruneIds.push(row.id); return; }
     try {
-      const pushPayload = JSON.stringify({ title, body, link: link || "/", data: data || {} });
       const { ok, status } = await sendOne(sub, pushPayload);
       if (ok) sent++;
       else {
@@ -85,11 +96,12 @@ Deno.serve(async (req) => {
       failed++;
       console.error("Push send error:", e);
     }
-  }
+  };
+  for (let i = 0; i < tokens.length; i += 20) await Promise.all(tokens.slice(i, i + 20).map(enviar));
 
   if (stalePruneIds.length) {
     await supabase.from("member_push_tokens").delete().in("id", stalePruneIds);
   }
 
-  return json({ ok: true, recipients: member_ids.length, sent, failed, pruned: stalePruneIds.length });
+  return json({ ok: true, recipients: ids.length, sent, failed, pruned: stalePruneIds.length });
 });

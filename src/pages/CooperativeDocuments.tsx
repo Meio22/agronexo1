@@ -1,107 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { useOrganizationId } from '@/hooks/useOrganizationId';
+import { BUCKET_DOCUMENTOS, documentos, useDocumentos, useGravarDocumento } from '@/hooks/useDocumentos';
+import { DocumentoDialog, type PedidoDocumento } from '@/components/documents/DocumentoDialog';
+import { HabilitacaoTab } from '@/components/documents/HabilitacaoTab';
+import { HistoricoDialog } from '@/components/documents/HistoricoDialog';
+import { todaySaoPaulo } from '@/lib/contractInForce';
+import { DIAS_AVISO, TIPOS_DOCUMENTO, nomeTipo, resumoHabilitacao, situacaoDocumento, type CodigoDocumento, type Documento } from '@/lib/documentos';
+import { dataBR } from '@/lib/vendas';
+import { openStorageFile } from '@/utils/fileUpload';
+import { normalizeProductName } from '@/utils/productKey';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { KpiCard } from '@/components/ui/KpiCard';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
-  Plus, Download, Pencil, Trash2, FileText, AlertTriangle, CheckCircle2,
-  Clock, Search, Upload, Building2,
-} from 'lucide-react';
-
-const BUCKET = 'cooperative-documents';
-
-const DOCUMENT_TYPES: { value: string; label: string }[] = [
-  { value: 'certidao_federal', label: 'Certidão Negativa Federal' },
-  { value: 'certidao_estadual', label: 'Certidão Negativa Estadual' },
-  { value: 'certidao_municipal', label: 'Certidão Negativa Municipal' },
-  { value: 'certidao_trabalhista', label: 'Certidão Trabalhista (CNDT)' },
-  { value: 'certidao_fgts', label: 'Certidão FGTS' },
-  { value: 'alvara_funcionamento', label: 'Alvará de Funcionamento' },
-  { value: 'licenca_operacao', label: 'Licença de Operação' },
-  { value: 'licenca_sanitaria', label: 'Licença Sanitária' },
-  { value: 'licenca_ambiental', label: 'Licença Ambiental' },
-  { value: 'dedetizacao', label: 'Dedetização / Controle de Pragas' },
-  { value: 'laudo_bombeiros', label: 'Laudo / Vistoria Bombeiros' },
-  { value: 'avcb', label: 'AVCB' },
-  { value: 'outro', label: 'Outro' },
-];
-
-const typeLabel = (t: string, custom?: string | null) =>
-  t === 'outro' && custom ? custom : (DOCUMENT_TYPES.find(d => d.value === t)?.label ?? t);
-
-type DocStatus = 'vigente' | 'vencendo' | 'vencido' | 'sem_vencimento';
-
-const getStatus = (expiry?: string | null): DocStatus => {
-  if (!expiry) return 'sem_vencimento';
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const exp = new Date(expiry + 'T00:00:00');
-  const diffDays = Math.ceil((exp.getTime() - today.getTime()) / 86400000);
-  if (diffDays < 0) return 'vencido';
-  if (diffDays <= 30) return 'vencendo';
-  return 'vigente';
-};
-
-const StatusBadge = ({ status }: { status: DocStatus }) => {
-  const map: Record<DocStatus, { label: string; variant: any; icon: any }> = {
-    vigente: { label: 'Vigente', variant: 'default', icon: CheckCircle2 },
-    vencendo: { label: 'Vence em ≤30d', variant: 'secondary', icon: Clock },
-    vencido: { label: 'Vencido', variant: 'destructive', icon: AlertTriangle },
-    sem_vencimento: { label: 'Sem vencimento', variant: 'outline', icon: FileText },
-  };
-  const { label, variant, icon: Icon } = map[status];
-  return (
-    <Badge variant={variant} className="gap-1">
-      <Icon className="h-3 w-3" /> {label}
-    </Badge>
-  );
-};
-
-type CoopDoc = {
-  id: string;
-  organization_id: string;
-  document_type: string;
-  custom_type_label: string | null;
-  name: string;
-  document_number: string | null;
-  issuer: string | null;
-  issue_date: string | null;
-  expiry_date: string | null;
-  file_path: string | null;
-  file_name: string | null;
-  notes: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-const emptyForm = {
-  document_type: 'certidao_federal',
-  custom_type_label: '',
-  name: '',
-  document_number: '',
-  issuer: '',
-  issue_date: '',
-  expiry_date: '',
-  notes: '',
-};
+import { StatusPill } from '@/components/ui/StatusPill';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Building2, Pencil, Plus, Trash2 } from 'lucide-react';
 
 const CooperativeDocuments = () => {
   const orgId = useOrganizationId();
@@ -159,203 +83,117 @@ const CooperativeDocuments = () => {
   };
 
 
-  const [docs, setDocs] = useState<CoopDoc[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filterType, setFilterType] = useState<string>('all');
-  const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [search, setSearch] = useState('');
-
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<CoopDoc | null>(null);
-  const [form, setForm] = useState({ ...emptyForm });
-  const [file, setFile] = useState<File | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const [deleteTarget, setDeleteTarget] = useState<CoopDoc | null>(null);
+  const hoje = todaySaoPaulo();
+  const { user } = useAuth();
+  const { data, isError, refetch: reler } = useDocumentos(orgId);
+  const docs = useMemo(() => data?.docs ?? [], [data]), itens = data?.itens ?? [];
+  const gravar = useGravarDocumento();
+  const [params, setParams] = useSearchParams();
+  const [tipo, setTipo] = useState('all');
+  const [status, setStatus] = useState<CodigoDocumento | null>(null);
+  const [busca, setBusca] = useState('');
+  const [pedido, setPedido] = useState<PedidoDocumento | null>(null);
+  const [historico, setHistorico] = useState<Documento | null>(null);
+  const [excluindo, setExcluindo] = useState<Documento | null>(null);
 
   const canManage = isOrgManager();
   const canDelete = isOrgAdmin();
+  const aba = params.get('aba') === 'habilitacao' ? 'habilitacao' : 'documentos';
 
-  const load = async () => {
-    if (!orgId) return;
-    setLoading(true);
-    const { data, error } = await supabase
-      .from('cooperative_documents' as any)
-      .select('*')
-      .eq('organization_id', orgId)
-      .order('expiry_date', { ascending: true, nullsFirst: false });
-    if (error) {
-      toast.error('Erro ao carregar documentos: ' + error.message);
-      setDocs([]);
-    } else {
-      setDocs((data as any[]) as CoopDoc[]);
-    }
-    setLoading(false);
+  // Chegou de um alerta: abre a renovação do documento
+  const renovar = params.get('renovar');
+  useEffect(() => {
+    if (!renovar || !data) return;
+    const doc = data.docs.find((d) => d.id === renovar);
+    if (doc && canManage) setPedido({ modo: 'renovar', doc });
+    setParams({}, { replace: true });
+  }, [renovar, data, canManage, setParams]);
+
+  const q = normalizeProductName(busca);
+  const visiveis = docs.filter((d) => (tipo === 'all' || d.document_type === tipo) && (!status || situacaoDocumento(d.expiry_date, hoje).codigo === status)
+    && (!q || normalizeProductName([d.name, d.document_number, d.issuer, nomeTipo(d.document_type, d.custom_type_label)].join(' ')).includes(q)));
+  const conta = (c: CodigoDocumento) => docs.filter((d) => situacaoDocumento(d.expiry_date, hoje).codigo === c).length;
+  const hab = resumoHabilitacao(itens, docs, hoje);
+  const filtrar = (c: CodigoDocumento) => ({ active: status === c, onClick: () => { setStatus(status === c ? null : c); setParams({}, { replace: true }); } });
+
+  const abrir = async (caminho: string) => {
+    try { await openStorageFile(BUCKET_DOCUMENTOS, caminho); } catch { toast.error('Não foi possível abrir o arquivo.'); }
   };
-
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [orgId]);
-
-  const filtered = useMemo(() => {
-    return docs.filter(d => {
-      if (filterType !== 'all' && d.document_type !== filterType) return false;
-      if (filterStatus !== 'all' && getStatus(d.expiry_date) !== filterStatus) return false;
-      if (search && !`${d.name} ${d.document_number ?? ''} ${d.issuer ?? ''}`
-        .toLowerCase().includes(search.toLowerCase())) return false;
-      return true;
-    });
-  }, [docs, filterType, filterStatus, search]);
-
-  const stats = useMemo(() => {
-    let vencidos = 0, vencendo = 0, vigentes = 0;
-    docs.forEach(d => {
-      const s = getStatus(d.expiry_date);
-      if (s === 'vencido') vencidos++;
-      else if (s === 'vencendo') vencendo++;
-      else if (s === 'vigente') vigentes++;
-    });
-    return { vencidos, vencendo, vigentes, total: docs.length };
-  }, [docs]);
-
-  const openCreate = () => {
-    setEditing(null);
-    setForm({ ...emptyForm });
-    setFile(null);
-    setModalOpen(true);
-  };
-
-  const openEdit = (doc: CoopDoc) => {
-    setEditing(doc);
-    setForm({
-      document_type: doc.document_type,
-      custom_type_label: doc.custom_type_label ?? '',
-      name: doc.name,
-      document_number: doc.document_number ?? '',
-      issuer: doc.issuer ?? '',
-      issue_date: doc.issue_date ?? '',
-      expiry_date: doc.expiry_date ?? '',
-      notes: doc.notes ?? '',
-    });
-    setFile(null);
-    setModalOpen(true);
-  };
-
-  const handleSave = async () => {
-    if (!orgId) return;
-    if (!form.name.trim()) {
-      toast.error('Informe o nome do documento.');
-      return;
-    }
-    if (form.document_type === 'outro' && !form.custom_type_label.trim()) {
-      toast.error('Informe o tipo personalizado.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const payload: any = {
-        organization_id: orgId,
-        document_type: form.document_type,
-        custom_type_label: form.document_type === 'outro' ? form.custom_type_label.trim() : null,
-        name: form.name.trim(),
-        document_number: form.document_number.trim() || null,
-        issuer: form.issuer.trim() || null,
-        issue_date: form.issue_date || null,
-        expiry_date: form.expiry_date || null,
-        notes: form.notes.trim() || null,
-      };
-
-      let docId = editing?.id;
-      let filePath = editing?.file_path ?? null;
-      let fileName = editing?.file_name ?? null;
-
-      if (!editing) {
-        const { data, error } = await supabase
-          .from('cooperative_documents' as any)
-          .insert(payload)
-          .select('id')
-          .single();
-        if (error) throw error;
-        docId = (data as any).id;
-      }
-
-      if (file && docId) {
-        const ext = file.name.split('.').pop() || 'bin';
-        const safe = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-        const path = `${orgId}/${docId}/${Date.now()}_${safe}`;
-        const { error: upErr } = await supabase.storage
-          .from(BUCKET)
-          .upload(path, file, { upsert: true, contentType: file.type });
-        if (upErr) throw upErr;
-        // remove previous file if substituting
-        if (editing?.file_path && editing.file_path !== path) {
-          await supabase.storage.from(BUCKET).remove([editing.file_path]);
-        }
-        filePath = path;
-        fileName = file.name;
-      }
-
-      const updatePayload = { ...payload, file_path: filePath, file_name: fileName };
-      const { error: updErr } = await supabase
-        .from('cooperative_documents' as any)
-        .update(updatePayload)
-        .eq('id', docId!);
-      if (updErr) throw updErr;
-
-      toast.success(editing ? 'Documento atualizado.' : 'Documento cadastrado.');
-      setModalOpen(false);
-      await load();
-    } catch (e: any) {
-      toast.error('Erro ao salvar: ' + (e?.message ?? 'desconhecido'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDownload = async (doc: CoopDoc) => {
-    if (!doc.file_path) return;
-    const { data, error } = await supabase.storage
-      .from(BUCKET)
-      .createSignedUrl(doc.file_path, 300);
-    if (error || !data?.signedUrl) {
-      toast.error('Não foi possível gerar o link.');
-      return;
-    }
-    window.open(data.signedUrl, '_blank');
-  };
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    try {
-      if (deleteTarget.file_path) {
-        await supabase.storage.from(BUCKET).remove([deleteTarget.file_path]);
-      }
-      const { error } = await supabase
-        .from('cooperative_documents' as any)
-        .delete()
-        .eq('id', deleteTarget.id);
-      if (error) throw error;
-      toast.success('Documento removido.');
-      setDeleteTarget(null);
-      await load();
-    } catch (e: any) {
-      toast.error('Erro ao remover: ' + (e?.message ?? 'desconhecido'));
-    }
+  const excluir = async () => {
+    try { await gravar.mutateAsync(() => documentos.excluir(excluindo!)); toast.success('Documento excluído.'); } catch (e) { toast.error((e as Error).message); }
+    setExcluindo(null);
   };
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Documentos da Cooperativa</h1>
           <p className="text-muted-foreground">
-            Gerencie dados cadastrais, certidões, alvarás, licenças e dedetizações com controle de vencimento.
+            Estatuto, atas, certidões e licenças em um só lugar, com aviso antes de vencer.
           </p>
         </div>
         {canManage && (
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4 mr-2" /> Novo documento
+          <Button onClick={() => setPedido({ modo: 'novo' })}>
+            <Plus className="h-4 w-4 mr-2" /> Enviar documento
           </Button>
         )}
       </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiCard label="Documentos" value={docs.length} detail="guardados aqui" active={!status && aba === 'documentos'} onClick={() => { setStatus(null); setParams({}, { replace: true }); }} />
+        <KpiCard label="Vencidos" value={conta('vencido')} detail={conta('vencido') ? 'renove antes da próxima chamada' : 'nenhum vencido'} {...filtrar('vencido')} />
+        <KpiCard label={`Vencem em ${DIAS_AVISO} dias`} value={conta('vencendo')} detail="aparecem nos alertas" {...filtrar('vencendo')} />
+        <KpiCard label="Habilitação PNAE e PAA" value={`${hab.prontos} de ${hab.total}`} detail="itens prontos hoje" active={aba === 'habilitacao'} onClick={() => setParams({ aba: 'habilitacao' }, { replace: true })} />
+      </div>
+
+      {isError ? (
+        <Card><CardContent className="flex flex-wrap items-center gap-3 p-6"><p>Não foi possível carregar os documentos.</p><Button variant="outline" onClick={() => void reler()}>Tentar de novo</Button></CardContent></Card>
+      ) : !data ? <p className="py-10 text-center text-muted-foreground">Carregando...</p> : (
+        <Tabs value={aba} onValueChange={(v) => setParams(v === 'habilitacao' ? { aba: v } : {}, { replace: true })}>
+          <TabsList><TabsTrigger value="documentos">Documentos</TabsTrigger><TabsTrigger value="habilitacao">Habilitação PNAE e PAA</TabsTrigger></TabsList>
+          <TabsContent value="habilitacao"><HabilitacaoTab org={orgId!} docs={docs} itens={itens} hoje={hoje} podeEditar={canManage} pedir={setPedido} /></TabsContent>
+          <TabsContent value="documentos">
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-center gap-3 space-y-0">
+                <Input aria-label="Buscar documento" className="min-w-[14rem] flex-1" placeholder="Buscar por nome, número ou órgão" value={busca} onChange={(e) => setBusca(e.target.value)} />
+                <Select value={tipo} onValueChange={setTipo}>
+                  <SelectTrigger aria-label="Tipo de documento" className="w-full sm:w-64"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="all">Todos os tipos</SelectItem>{TIPOS_DOCUMENTO.map((g) => <SelectGroup key={g.grupo}><SelectLabel>{g.grupo}</SelectLabel>{g.tipos.map(([id, n]) => <SelectItem key={id} value={id}>{n}</SelectItem>)}</SelectGroup>)}</SelectContent>
+                </Select>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader><TableRow><TableHead>Documento</TableHead><TableHead>Emissão</TableHead><TableHead>Validade</TableHead><TableHead>Versão</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {visiveis.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{docs.length ? 'Nenhum documento com estes filtros.' : 'Nenhum documento enviado ainda.'}</TableCell></TableRow>}
+                    {visiveis.map((d) => {
+                      const s = situacaoDocumento(d.expiry_date, hoje), t = nomeTipo(d.document_type, d.custom_type_label);
+                      return (
+                        <TableRow key={d.id}>
+                          <TableCell className="min-w-[14rem]"><div className="font-medium">{d.name}</div><div className="text-xs text-muted-foreground">{[t !== d.name && t, d.document_number && `Nº ${d.document_number}`, d.issuer].filter(Boolean).join(', ')}</div></TableCell>
+                          <TableCell className="whitespace-nowrap">{dataBR(d.issue_date) || '–'}</TableCell>
+                          <TableCell><StatusPill tone={s.tone}>{s.texto}</StatusPill></TableCell>
+                          <TableCell>{d.version > 1 ? <Button size="sm" variant="link" className="h-auto p-0" onClick={() => setHistorico(d)}>{d.version}<span className="sr-only">: ver versões de {d.name}</span></Button> : d.version}</TableCell>
+                          <TableCell>
+                            <div className="flex justify-end gap-1">
+                              {d.file_path ? <Button size="sm" variant="outline" onClick={() => void abrir(d.file_path!)}>Abrir<span className="sr-only"> {d.name}</span></Button> : <span className="self-center text-xs text-muted-foreground">Sem arquivo</span>}
+                              {canManage && d.expiry_date && <Button size="sm" variant={s.tone === 'bad' || s.tone === 'warn' ? 'default' : 'outline'} onClick={() => setPedido({ modo: 'renovar', doc: d })}>Renovar<span className="sr-only"> {d.name}</span></Button>}
+                              {canManage && !d.expiry_date && <Button size="sm" variant="outline" onClick={() => setPedido({ modo: 'renovar', doc: d })}>Nova versão<span className="sr-only"> de {d.name}</span></Button>}
+                              {canManage && <Button size="sm" variant="ghost" aria-label={`Corrigir ${d.name}`} onClick={() => setPedido({ modo: 'corrigir', doc: d })}><Pencil className="h-4 w-4" /></Button>}
+                              {canDelete && <Button size="sm" variant="ghost" aria-label={`Excluir ${d.name}`} onClick={() => setExcluindo(d)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      )}
 
       {/* Dados cadastrais */}
       <Card>
@@ -385,188 +223,12 @@ const CooperativeDocuments = () => {
         </CardContent>
       </Card>
 
-      {/* Resumo */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card><CardContent className="pt-6"><div className="text-sm text-muted-foreground">Total</div><div className="text-2xl font-bold">{stats.total}</div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="text-sm text-muted-foreground">Vigentes</div><div className="text-2xl font-bold text-green-600">{stats.vigentes}</div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="text-sm text-muted-foreground">Vencem em ≤30d</div><div className="text-2xl font-bold text-amber-600">{stats.vencendo}</div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="text-sm text-muted-foreground">Vencidos</div><div className="text-2xl font-bold text-destructive">{stats.vencidos}</div></CardContent></Card>
-      </div>
-
-      {/* Filtros + tabela */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap gap-3 items-end">
-            <div className="flex-1 min-w-[200px]">
-              <Label>Buscar</Label>
-              <div className="relative">
-                <Search className="h-4 w-4 absolute left-2 top-3 text-muted-foreground" />
-                <Input className="pl-8" placeholder="Nome, número, órgão emissor..." value={search} onChange={e => setSearch(e.target.value)} />
-              </div>
-            </div>
-            <div>
-              <Label>Tipo</Label>
-              <Select value={filterType} onValueChange={setFilterType}>
-                <SelectTrigger className="w-[220px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  {DOCUMENT_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label>Status</Label>
-              <Select value={filterStatus} onValueChange={setFilterStatus}>
-                <SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  <SelectItem value="vigente">Vigentes</SelectItem>
-                  <SelectItem value="vencendo">Vence em ≤30d</SelectItem>
-                  <SelectItem value="vencido">Vencidos</SelectItem>
-                  <SelectItem value="sem_vencimento">Sem vencimento</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="text-center py-10 text-muted-foreground">Carregando...</div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-10 text-muted-foreground">Nenhum documento encontrado.</div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead>Nome / Nº</TableHead>
-                  <TableHead>Órgão emissor</TableHead>
-                  <TableHead>Emissão</TableHead>
-                  <TableHead>Vencimento</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Arquivo</TableHead>
-                  <TableHead className="text-right">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map(d => (
-                  <TableRow key={d.id}>
-                    <TableCell>{typeLabel(d.document_type, d.custom_type_label)}</TableCell>
-                    <TableCell>
-                      <div className="font-medium">{d.name}</div>
-                      {d.document_number && <div className="text-xs text-muted-foreground">{d.document_number}</div>}
-                    </TableCell>
-                    <TableCell>{d.issuer ?? '—'}</TableCell>
-                    <TableCell>{d.issue_date ? new Date(d.issue_date + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}</TableCell>
-                    <TableCell>{d.expiry_date ? new Date(d.expiry_date + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}</TableCell>
-                    <TableCell><StatusBadge status={getStatus(d.expiry_date)} /></TableCell>
-                    <TableCell>
-                      {d.file_path ? (
-                        <Button size="sm" variant="ghost" onClick={() => handleDownload(d)}>
-                          <Download className="h-4 w-4 mr-1" /> Baixar
-                        </Button>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right space-x-1">
-                      {canManage && (
-                        <Button size="sm" variant="ghost" onClick={() => openEdit(d)}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(d)}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Modal criar/editar */}
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{editing ? 'Editar documento' : 'Novo documento'}</DialogTitle>
-          </DialogHeader>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <Label>Tipo *</Label>
-              <Select value={form.document_type} onValueChange={v => setForm(f => ({ ...f, document_type: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {DOCUMENT_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            {form.document_type === 'outro' && (
-              <div>
-                <Label>Tipo personalizado *</Label>
-                <Input value={form.custom_type_label} onChange={e => setForm(f => ({ ...f, custom_type_label: e.target.value }))} />
-              </div>
-            )}
-            <div className="md:col-span-2">
-              <Label>Nome / Descrição *</Label>
-              <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Ex.: Certidão Negativa Federal 2026" />
-            </div>
-            <div>
-              <Label>Número do documento</Label>
-              <Input value={form.document_number} onChange={e => setForm(f => ({ ...f, document_number: e.target.value }))} />
-            </div>
-            <div>
-              <Label>Órgão emissor</Label>
-              <Input value={form.issuer} onChange={e => setForm(f => ({ ...f, issuer: e.target.value }))} placeholder="Ex.: Receita Federal" />
-            </div>
-            <div>
-              <Label>Data de emissão</Label>
-              <Input type="date" value={form.issue_date} onChange={e => setForm(f => ({ ...f, issue_date: e.target.value }))} />
-            </div>
-            <div>
-              <Label>Data de vencimento</Label>
-              <Input type="date" value={form.expiry_date} onChange={e => setForm(f => ({ ...f, expiry_date: e.target.value }))} />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Arquivo (PDF/imagem)</Label>
-              <div className="flex items-center gap-2">
-                <Input type="file" accept=".pdf,image/*" onChange={e => setFile(e.target.files?.[0] ?? null)} />
-                {editing?.file_name && !file && (
-                  <span className="text-xs text-muted-foreground flex items-center gap-1">
-                    <Upload className="h-3 w-3" /> atual: {editing.file_name}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="md:col-span-2">
-              <Label>Observações</Label>
-              <Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={3} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setModalOpen(false)} disabled={saving}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={saving}>{saving ? 'Salvando...' : 'Salvar'}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Confirmação de exclusão */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={o => !o && setDeleteTarget(null)}>
+      {pedido && orgId && <DocumentoDialog pedido={pedido} org={orgId} usuario={user?.id ?? null} onClose={() => setPedido(null)} />}
+      {historico && <HistoricoDialog doc={historico} abrir={(c) => void abrir(c)} onClose={() => setHistorico(null)} />}
+      <AlertDialog open={!!excluindo} onOpenChange={(o) => !o && setExcluindo(null)}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remover documento?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta ação remove permanentemente o registro e o arquivo associado. Não é possível desfazer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete}>Remover</AlertDialogAction>
-          </AlertDialogFooter>
+          <AlertDialogHeader><AlertDialogTitle>Excluir {excluindo?.name}?</AlertDialogTitle><AlertDialogDescription>O documento, todas as versões e os arquivos serão apagados. Não dá para desfazer.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => void excluir()}>Excluir</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
