@@ -1,4 +1,6 @@
 import { usePagination } from '@/hooks/usePagination';
+import { useLocation } from 'react-router-dom';
+import { normalizeProductName } from '@/utils/productKey';
 import { TablePagination } from '@/components/ui/TablePagination';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
@@ -47,6 +49,19 @@ const Members = () => {
   const today = todaySaoPaulo();
   const [showImport, setShowImport] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  // Vindo da busca geral ou dos resumos: /members?busca=nome e /members?produto=nome
+  const { search } = useLocation();
+  useEffect(() => {
+    const q = new URLSearchParams(search), busca = q.get('busca'), produto = q.get('produto');
+    if (busca) { setSearchTerm(busca); setActiveTab('all'); setFilters(EMPTY_FILTERS); }
+    else if (produto && produto !== 'nenhum') { setSearchTerm(''); setActiveTab('active'); setFilters({ ...EMPTY_FILTERS, product: produto }); }
+  }, [search]);
+  // O nome no filtro precisa ser igual ao da lista de produção, que pode ter outra grafia
+  useEffect(() => {
+    if (!extras || !filters.product || filters.product === NONE) return;
+    const alvo = normalizeProductName(filters.product), nome = [...extras.products.values()].flat().find((n) => normalizeProductName(n) === alvo);
+    if (nome && nome !== filters.product) setFilters((f) => ({ ...f, product: nome }));
+  }, [extras, filters.product]);
   const [showForm, setShowForm] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [isLoading, setIsLoading] = useState(false);

@@ -520,8 +520,8 @@ export const ReportsTab = () => {
           <ResponsiveContainer width="100%" height={400}>
             <ComposedChart data={monthlyEvolutionData}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-              <XAxis dataKey="month" className="text-xs" />
-              <YAxis 
+              <XAxis dataKey="month" className="text-xs" tick={{ fill: 'hsl(var(--muted-foreground))' }} />
+              <YAxis tick={{ fill: 'hsl(var(--muted-foreground))' }}
                 tickFormatter={(value) => `R$ ${(value / 1000).toFixed(0)}k`}
                 className="text-xs"
               />
@@ -566,8 +566,8 @@ export const ReportsTab = () => {
             <ResponsiveContainer width="100%" height={350}>
               <LineChart data={monthlyEvolutionData}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="month" className="text-xs" />
-                <YAxis 
+                <XAxis dataKey="month" className="text-xs" tick={{ fill: 'hsl(var(--muted-foreground))' }} />
+                <YAxis tick={{ fill: 'hsl(var(--muted-foreground))' }}
                   tickFormatter={(value) => `R$ ${(value / 1000).toFixed(0)}k`}
                   className="text-xs"
                 />
@@ -612,8 +612,8 @@ export const ReportsTab = () => {
           <ResponsiveContainer width="100%" height={300}>
             <LineChart data={cashFlowData}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-              <XAxis dataKey="dateFormatted" />
-              <YAxis />
+              <XAxis dataKey="dateFormatted" tick={{ fill: 'hsl(var(--muted-foreground))' }} />
+              <YAxis tick={{ fill: 'hsl(var(--muted-foreground))' }} />
               <Tooltip
                 formatter={(value: number) => [
                   `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,

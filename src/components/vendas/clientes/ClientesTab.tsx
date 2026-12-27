@@ -36,11 +36,11 @@ const FALTA: Record<Pendencia, (c: Cliente) => boolean> = {
 };
 const Vazio = () => <span className="whitespace-nowrap text-muted-foreground">a preencher</span>;
 
-const ClientesTab: React.FC = () => {
+const ClientesTab: React.FC<{ buscaInicial?: string }> = ({ buscaInicial = '' }) => {
   const organizationId = useOrganizationId();
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(buscaInicial);
   const [origem, setOrigem] = useState<'todas' | OrigemCliente>('todas');
   const [tipo, setTipo] = useState('todos');
   const [pendencia, setPendencia] = useState<Pendencia | null>(null);

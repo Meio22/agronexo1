@@ -43,6 +43,8 @@
   :focus-visible { outline-color: hsl(var(--warning)); }
 
   :root {
+    --chart: 187 64% 26%;
+    --chart-foreground: 0 0% 100%;
     --band: 187 64% 21%;
     --band-2: 186 66% 17%;
     --band-foreground: 0 0% 100%;
@@ -107,6 +109,9 @@
   }
 
   .dark {
+    color-scheme: dark;
+    --chart: 168 45% 52%;
+    --chart-foreground: 187 64% 12%;
     --success-soft: 167 46% 17%;
     --warning-soft: 40 32% 18%;
     --danger-soft: 15 33% 20%;
@@ -133,8 +138,8 @@
     --accent: 162 78% 39%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 14 86% 56%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 14 88% 66%;
+    --destructive-foreground: 187 64% 12%;
 
     --border: 186 48% 23%;
     --input: 186 48% 23%;

@@ -21,6 +21,8 @@ export const AVAILABLE_PAGES: PermissionPage[] = [
   { route: '/production-planning', name: 'Planejamento' },
   { route: '/contracts', name: 'Contratos' },
   { route: '/vendas', name: 'Vendas' },
+  { route: '/resumo-produtores', name: 'Resumo produtores' },
+  { route: '/resumo-vendas', name: 'Resumo vendas' },
   { route: '/logistics', name: 'Estoque e Logística' },
   { route: '/stock', name: 'Estoque', parent: '/logistics' },
   { route: '/delivery-points', name: 'Pontos de Entrega', parent: '/logistics' },

@@ -8,8 +8,10 @@ import { useAlertas } from '@/hooks/useAvisos';
 import { urgentes } from '@/lib/alertas';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { OrganizationSwitcher } from '@/components/OrganizationSwitcher';
+import { BuscaGeral } from '@/components/layout/BuscaGeral';
+import { useTema } from '@/hooks/useTema';
 import { WeatherWidget } from '@/components/WeatherWidget';
-import { Users, Zap, Wheat, FileText, Truck, DollarSign, Store, Settings, LogOut, Shield, Activity, Package, Building2, Calendar, CalendarRange, BookOpen, MessageSquare, Landmark, ShoppingBag, FileCheck, ShoppingCart, Bell, Smartphone, Receipt, Radar } from 'lucide-react';
+import { Users, Zap, BarChart3, ChartPie, Moon, Sun, Wheat, FileText, Truck, DollarSign, Store, Settings, LogOut, Shield, Activity, Package, Building2, Calendar, CalendarRange, BookOpen, MessageSquare, Landmark, ShoppingBag, FileCheck, ShoppingCart, Bell, Smartphone, Receipt, Radar } from 'lucide-react';
 
 
 import { Link, useLocation } from 'react-router-dom';
@@ -32,6 +34,7 @@ const Layout = ({
   const { organizationRole, currentOrganization } = useOrganization();
   
   const location = useLocation();
+  const { escuro, trocar } = useTema();
 
   // Menu items para usuários externos - apenas Marketplace
   const externalUserMenuItems = [{
@@ -61,6 +64,14 @@ const Layout = ({
     icon: CalendarRange,
     label: 'Planejamento',
     path: '/production-planning'
+  }, {
+    icon: BarChart3,
+    label: 'Resumo produtores',
+    path: '/resumo-produtores'
+  }, {
+    icon: ChartPie,
+    label: 'Resumo vendas',
+    path: '/resumo-vendas'
   }, {
 
     icon: FileText,
@@ -165,10 +176,12 @@ const Layout = ({
           <header className="sticky top-0 z-20 bg-band text-band-foreground">
             <div className="flex min-h-16 items-center gap-3 px-4 py-1 md:px-8">
               <SidebarTrigger className="text-band-foreground hover:bg-band-2 hover:text-band-foreground" />
-              <p className="truncate text-[13.5px] text-band-muted">
+              <p className="hidden truncate text-[13.5px] text-band-muted sm:block">
                 {current ? <>{current.group} / <b className="text-band-foreground">{current.item.label}</b></> : null}
               </p>
-              <div className="ml-auto flex min-w-0 items-center gap-3">
+              <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
+                {!isExternalUser() && <BuscaGeral organizationId={currentOrganization?.id} paginas={menuItems} canAccess={canAccess} />}
+                <Button variant="ghost" size="icon" aria-label={escuro ? 'Usar tema claro' : 'Usar tema escuro'} title={escuro ? 'Tema claro' : 'Tema escuro'} onClick={trocar} className="h-9 w-9 shrink-0 text-band-foreground hover:bg-band-2 hover:text-band-foreground">{escuro ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
                 <WeatherWidget />
                 <OrganizationSwitcher />
                 <div className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-warning text-[13px] font-bold text-band" aria-label={profile?.name ?? undefined}>

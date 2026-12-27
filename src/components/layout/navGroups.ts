@@ -7,6 +7,8 @@ const GROUP_BY_PATH: Record<string, (typeof NAV_GROUP_ORDER)[number]> = {
   '/production': 'Produtores',
   '/production-calendar': 'Produtores',
   '/production-planning': 'Produtores',
+  '/resumo-produtores': 'Produtores',
+  '/resumo-vendas': 'Vendas',
   '/vendas': 'Vendas',
   '/contracts': 'Vendas',
   '/logistics': 'Vendas',

@@ -1,4 +1,5 @@
 import React from "react";
+import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MessageSquare, ShoppingCart, Send, Store, Package, UserPlus, Sparkles, Users } from 'lucide-react';
 import InboxWhatsApp from '@/components/vendas/InboxWhatsApp';
@@ -10,7 +11,11 @@ import ComercialTab from '@/components/vendas/ComercialTab';
 import ClientesTab from '@/components/vendas/clientes/ClientesTab';
 import ProspeccaoIATab from '@/components/vendas/prospeccao/ProspeccaoIATab';
 
+const ABAS = ['inbox', 'pedidos', 'clientes', 'disparador', 'prospeccao', 'comercial', 'produtos', 'catalogo'];
+
 const Vendas = () => {
+  const [params, setParams] = useSearchParams();
+  const aba = ABAS.includes(params.get('aba') ?? '') ? params.get('aba')! : 'inbox', busca = params.get('busca') ?? '';
   return (
     <div className="space-y-6">
       <div>
@@ -18,7 +23,7 @@ const Vendas = () => {
         <p className="text-muted-foreground">Gerencie conversas, pedidos, disparos e catálogo</p>
       </div>
 
-      <Tabs defaultValue="inbox" className="space-y-4">
+      <Tabs value={aba} onValueChange={(v) => setParams({ aba: v }, { replace: true })} className="space-y-4">
         <TabsList className="flex-wrap">
           <TabsTrigger value="inbox" className="gap-2">
             <MessageSquare className="h-4 w-4" />
@@ -61,7 +66,7 @@ const Vendas = () => {
           <PedidosWhatsAppList />
         </TabsContent>
         <TabsContent value="clientes">
-          <ClientesTab />
+          <ClientesTab key={busca} buscaInicial={busca} />
         </TabsContent>
         <TabsContent value="disparador">
           <DisparadorTab />
