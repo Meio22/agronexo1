@@ -6290,33 +6290,42 @@ export type Database = {
       }
       purchase_campaign_adhesions: {
         Row: {
+          amount_due: number | null
           campaign_id: string
           created_at: string
           id: string
           member_id: string
           notes: string | null
           organization_id: string
+          paid_at: string | null
+          payment_status: string
           quantity: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          amount_due?: number | null
           campaign_id: string
           created_at?: string
           id?: string
           member_id: string
           notes?: string | null
           organization_id: string
+          paid_at?: string | null
+          payment_status?: string
           quantity: number
           updated_at?: string
         }
         Update: {
+          amount_due?: number | null
           campaign_id?: string
           created_at?: string
           id?: string
           member_id?: string
           notes?: string | null
           organization_id?: string
+          paid_at?: string | null
+          payment_status?: string
           quantity?: number
           updated_at?: string
         }
@@ -6349,6 +6358,9 @@ export type Database = {
           campaign_id: string
           created_at: string
           delivery_days: number | null
+          file_name: string | null
+          file_path: string | null
+          freight: number
           id: string
           is_winner: boolean
           notes: string | null
@@ -6364,6 +6376,9 @@ export type Database = {
           campaign_id: string
           created_at?: string
           delivery_days?: number | null
+          file_name?: string | null
+          file_path?: string | null
+          freight?: number
           id?: string
           is_winner?: boolean
           notes?: string | null
@@ -6378,6 +6393,9 @@ export type Database = {
           campaign_id?: string
           created_at?: string
           delivery_days?: number | null
+          file_name?: string | null
+          file_path?: string | null
+          freight?: number
           id?: string
           is_winner?: boolean
           notes?: string | null
@@ -6407,17 +6425,21 @@ export type Database = {
       }
       purchase_campaigns: {
         Row: {
+          choice_reason: string | null
           created_at: string
           created_by: string | null
           description: string | null
           ends_at: string
           estimated_price: number | null
+          final_freight: number | null
           final_price: number | null
+          final_total: number | null
           id: string
           max_quantity: number | null
           min_quantity: number | null
           min_total_quantity: number | null
           name: string
+          notified_at: string | null
           organization_id: string
           photo_url: string | null
           starts_at: string
@@ -6428,17 +6450,21 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          choice_reason?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
           ends_at: string
           estimated_price?: number | null
+          final_freight?: number | null
           final_price?: number | null
+          final_total?: number | null
           id?: string
           max_quantity?: number | null
           min_quantity?: number | null
           min_total_quantity?: number | null
           name: string
+          notified_at?: string | null
           organization_id: string
           photo_url?: string | null
           starts_at: string
@@ -6448,17 +6474,21 @@ export type Database = {
           winning_quote_id?: string | null
         }
         Update: {
+          choice_reason?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
           ends_at?: string
           estimated_price?: number | null
+          final_freight?: number | null
           final_price?: number | null
+          final_total?: number | null
           id?: string
           max_quantity?: number | null
           min_quantity?: number | null
           min_total_quantity?: number | null
           name?: string
+          notified_at?: string | null
           organization_id?: string
           photo_url?: string | null
           starts_at?: string
@@ -7906,6 +7936,9 @@ export type Database = {
         Args: { _action: string; _payload: Json }
         Returns: string
       }
+      avisar_compra: { Args: { _campaign_id: string }; Returns: number }
+      escolher_fornecedor: { Args: { _quote_id: string; _motivo?: string }; Returns: undefined }
+      reabrir_compra: { Args: { _campaign_id: string }; Returns: undefined }
       salvar_alocacao: {
         Args: { _alocacoes: Json; _contract_id: string }
         Returns: undefined

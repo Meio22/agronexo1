@@ -32,7 +32,7 @@
   .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) h1 + p,
   .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) > p,
   .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) > div > p { color: hsl(var(--band-muted)); }
-  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) svg.lucide { color: hsl(var(--warning)); }
+  .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) h1 svg.lucide { color: hsl(var(--warning)); }
   .tabular { font-variant-numeric: tabular-nums; }
   .pill { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-2 pr-2.5 text-[12.5px] font-normal text-foreground; }
   .pill::before { content: ""; @apply h-2 w-2 rounded-full; background: hsl(var(--dot, var(--muted-foreground))); }

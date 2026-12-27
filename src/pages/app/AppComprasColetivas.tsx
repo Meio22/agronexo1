@@ -10,12 +10,15 @@ import { Progress } from '@/components/ui/progress';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { ShoppingCart, Calendar, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { brl, diasAte, PAGAMENTOS, prazoTexto, qtd } from '@/lib/compras';
+import { todaySaoPaulo } from '@/lib/contractInForce';
+import { dataBR } from '@/lib/vendas';
 
 const STATUS_LABELS: Record<string, string> = {
   aberta: 'Aberta para adesão',
   encerrada: 'Adesões encerradas',
   cotando: 'Em cotação',
-  fechada: 'Fechada',
+  fechada: 'Fornecedor definido',
   cancelada: 'Cancelada',
 };
 
@@ -26,13 +29,6 @@ const STATUS_COLORS: Record<string, string> = {
   fechada: 'bg-primary/10 text-primary',
   cancelada: 'bg-destructive/10 text-destructive',
 };
-
-function daysLeft(endsAt: string): number {
-  const d = new Date(endsAt);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
 
 export default function AppComprasColetivas() {
   const { call } = useMemberAppApi();
@@ -93,8 +89,13 @@ export default function AppComprasColetivas() {
     setSaving(false);
   };
 
-  const ativas = campaigns.filter((c) => c.status === 'aberta');
-  const minhas = campaigns.filter((c) => c.my_adhesion && c.status !== 'aberta');
+  const hoje = todaySaoPaulo();
+  const noPrazo = (c: any) => c.status === 'aberta' && diasAte(c.ends_at, hoje) >= 0;
+  const ativas = campaigns.filter(noPrazo);
+  const minhas = campaigns.filter((c) => c.my_adhesion && !noPrazo(c));
+
+  const rotulo = (c: any) => (c.status === 'aberta' && !noPrazo(c) ? 'Prazo encerrado' : STATUS_LABELS[c.status]);
+  const pagamento = (a: any) => (a.payment_status === 'pago' ? 'Pago' : PAGAMENTOS.find((p) => p.id === a.payment_status)?.nome ?? '');
 
   return (
     <MemberAppLayout title="Compras Coletivas">
@@ -111,10 +112,8 @@ export default function AppComprasColetivas() {
           ) : (
             <div className="space-y-3">
               {ativas.map((c) => {
-                const dl = daysLeft(c.ends_at);
                 const goal = c.min_total_quantity ? Number(c.min_total_quantity) : 0;
                 const pct = goal ? Math.min(100, (c.total_volume / goal) * 100) : 0;
-                const totalEst = c.estimated_price && goal ? Number(c.estimated_price) * goal : 0;
                 return (
                   <Card key={c.id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => openCampaign(c)}>
                     <CardContent className="p-4 space-y-2">
@@ -132,17 +131,12 @@ export default function AppComprasColetivas() {
                       {c.description && <p className="text-xs text-muted-foreground line-clamp-2">{c.description}</p>}
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground flex items-center gap-1">
-                          <Calendar className="h-3 w-3" /> {dl > 0 ? `${dl} dia(s) restantes` : 'Encerra hoje'}
+                          <Calendar className="h-3 w-3" /> {prazoTexto(c.ends_at, hoje)}
                         </span>
                         {c.estimated_price && (
-                          <span className="font-medium">~R$ {Number(c.estimated_price).toFixed(2)}/{c.unit}</span>
+                          <span className="font-medium">Referência: {brl(Number(c.estimated_price))}/{c.unit}</span>
                         )}
                       </div>
-                      {totalEst > 0 && (
-                        <div className="text-xs text-muted-foreground">
-                          Preço total estimado: <span className="font-medium text-foreground">R$ {totalEst.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                        </div>
-                      )}
                       <div className="bg-muted/50 rounded-md p-2 space-y-1.5">
                         {goal > 0 && (
                           <div>
@@ -177,11 +171,11 @@ export default function AppComprasColetivas() {
                       <div>
                         <div className="font-medium text-sm">{c.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          Sua quantidade: {c.my_adhesion.quantity} {c.unit}
-                          {c.final_price && ` · Preço final: R$ ${Number(c.final_price).toFixed(2)}`}
+                          Sua quantidade: {qtd(Number(c.my_adhesion.quantity), c.unit)}
+                          {c.my_adhesion.amount_due != null && ` · Sua parte: ${brl(Number(c.my_adhesion.amount_due))} · ${pagamento(c.my_adhesion)}`}
                         </div>
                       </div>
-                      <Badge className={STATUS_COLORS[c.status]}>{STATUS_LABELS[c.status]}</Badge>
+                      <Badge className={STATUS_COLORS[c.status]}>{rotulo(c)}</Badge>
                     </CardContent>
                   </Card>
                 ))}
@@ -203,12 +197,12 @@ export default function AppComprasColetivas() {
               {selected.description && <p className="text-sm text-muted-foreground">{selected.description}</p>}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <div className="text-xs text-muted-foreground">Preço por unidade</div>
-                  <div className="font-medium">{selected.estimated_price ? `R$ ${Number(selected.estimated_price).toFixed(2)}/${selected.unit}` : '—'}</div>
+                  <div className="text-xs text-muted-foreground">Preço de referência</div>
+                  <div className="font-medium">{selected.estimated_price ? `${brl(Number(selected.estimated_price))}/${selected.unit}` : '—'}</div>
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Encerra em</div>
-                  <div className="font-medium">{new Date(selected.ends_at).toLocaleDateString('pt-BR')}</div>
+                  <div className="font-medium">{dataBR(selected.ends_at)}</div>
                 </div>
               </div>
 
@@ -232,7 +226,7 @@ export default function AppComprasColetivas() {
                 </div>
               )}
 
-              {selected.status === 'aberta' ? (
+              {noPrazo(selected) ? (
                 <>
                   <div>
                     <label className="text-sm font-medium">Quantidade desejada ({selected.unit})</label>
@@ -262,12 +256,19 @@ export default function AppComprasColetivas() {
                 </>
               ) : (
                 <div className="space-y-2">
-                  <Badge className={STATUS_COLORS[selected.status]}>{STATUS_LABELS[selected.status]}</Badge>
+                  <Badge className={STATUS_COLORS[selected.status]}>{rotulo(selected)}</Badge>
                   {selected.my_adhesion && (
-                    <div className="text-sm">Sua quantidade aderida: <strong>{selected.my_adhesion.quantity} {selected.unit}</strong></div>
+                    <div className="text-sm">Sua quantidade aderida: <strong>{qtd(Number(selected.my_adhesion.quantity), selected.unit)}</strong></div>
                   )}
-                  {selected.final_price && (
-                    <div className="text-sm">Preço final negociado: <strong>R$ {Number(selected.final_price).toFixed(2)}/{selected.unit}</strong></div>
+                  {selected.my_adhesion?.amount_due != null && (
+                    <dl className="grid grid-cols-2 gap-1 rounded-md bg-muted/50 p-3 text-sm [&_dd]:text-right [&_dd]:font-medium">
+                      {selected.supplier && <><dt>Fornecedor</dt><dd>{selected.supplier.supplier_name}</dd></>}
+                      <dt>Preço por {selected.unit}</dt><dd>{brl(Number(selected.final_price))}</dd>
+                      {Number(selected.final_freight) > 0 && <><dt>Frete, dividido por todos</dt><dd>{brl(Number(selected.final_freight))}</dd></>}
+                      {selected.supplier?.delivery_days != null && <><dt>Entrega</dt><dd>em até {selected.supplier.delivery_days} dias</dd></>}
+                      <dt className="font-semibold">Sua parte</dt><dd>{brl(Number(selected.my_adhesion.amount_due))}</dd>
+                      <dt>Pagamento</dt><dd>{pagamento(selected.my_adhesion)}{selected.my_adhesion.paid_at && ` em ${dataBR(selected.my_adhesion.paid_at)}`}</dd>
+                    </dl>
                   )}
                 </div>
               )}

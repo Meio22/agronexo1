@@ -39,6 +39,8 @@ function json(body: unknown, status = 200) {
   });
 }
 
+const hojeBrasilia = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -442,10 +444,17 @@ Deno.serve(async (req) => {
         });
       }
 
-      const enriched = (open || []).map((c: any) => ({
+      // Fornecedor escolhido: só para quem participa da compra
+      const winnerIds = (open || []).filter((c: any) => adhesionsByCampaign[c.id] && c.winning_quote_id).map((c: any) => c.winning_quote_id);
+      const { data: winners } = winnerIds.length
+        ? await supabase.from("purchase_campaign_quotes").select("id, supplier_name, delivery_days").in("id", winnerIds)
+        : { data: [] };
+
+      const enriched = (open || []).map(({ choice_reason: _r, created_by: _c, notified_at: _n, ...c }: any) => ({
         ...c,
         my_adhesion: adhesionsByCampaign[c.id] || null,
         total_volume: volumesByCampaign[c.id] || 0,
+        supplier: (winners || []).find((w: any) => w.id === c.winning_quote_id) || null,
       }));
       return json({ campaigns: enriched });
     }
@@ -460,7 +469,7 @@ Deno.serve(async (req) => {
       // Confirm campaign belongs to the org and is open
       const { data: campaign } = await supabase
         .from("purchase_campaigns")
-        .select("id, status, organization_id")
+        .select("id, status, ends_at, organization_id")
         .eq("id", campaign_id)
         .maybeSingle();
       if (!campaign || campaign.organization_id !== session.organizationId) {
@@ -468,6 +477,9 @@ Deno.serve(async (req) => {
       }
       if (campaign.status !== "aberta") {
         return json({ error: "Campanha não está aceitando adesões" }, 400);
+      }
+      if (campaign.ends_at < hojeBrasilia()) {
+        return json({ error: "O prazo para aderir terminou. Fale com a cooperativa." }, 400);
       }
 
       const { data, error } = await supabase
@@ -492,21 +504,22 @@ Deno.serve(async (req) => {
 
       const { data: campaign } = await supabase
         .from("purchase_campaigns")
-        .select("status, organization_id")
+        .select("status, ends_at, organization_id")
         .eq("id", campaign_id)
         .maybeSingle();
       if (!campaign || campaign.organization_id !== session.organizationId) {
         return json({ error: "Campanha não encontrada" }, 404);
       }
-      if (campaign.status !== "aberta") {
+      if (campaign.status !== "aberta" || campaign.ends_at < hojeBrasilia()) {
         return json({ error: "Não é possível cancelar adesão após o encerramento" }, 400);
       }
 
-      await supabase
+      const { error } = await supabase
         .from("purchase_campaign_adhesions")
         .delete()
         .eq("campaign_id", campaign_id)
         .eq("member_id", session.memberId);
+      if (error) return json({ error: error.message }, 400);
       return json({ ok: true });
     }
 
