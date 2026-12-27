@@ -22,7 +22,8 @@ export interface PedidoIA {
 }
 
 async function chamar(p: PedidoIA, json: boolean): Promise<string> {
-  const key = Deno.env.get("DEEPSEEK_API_KEY");
+  // o segundo nome é como a chave foi gravada no projeto Agronexo
+  const key = (Deno.env.get("DEEPSEEK_API_KEY") || Deno.env.get("DEPSEEK_API_KEY"))?.trim();
   if (!key) throw falha("A IA ainda não foi configurada.", 503);
   const bloqueio = await checkLimit(p.sb, p.org, "deepseek");
   if (bloqueio) throw falha(bloqueio, 429);
@@ -53,7 +54,7 @@ async function chamar(p: PedidoIA, json: boolean): Promise<string> {
     console.error("deepseek", r.status, JSON.stringify(TENTATIVAS[i]), erro);
     if ((r.status === 400 || r.status === 404 || r.status === 422) && i < TENTATIVAS.length - 1) continue;
     await logUsage(p.sb, p.org, "deepseek", p.acao, 1, false, `${r.status} ${erro}`);
-    throw falha(r.status === 401 ? "A chave da DeepSeek foi recusada. Confira o secret DEEPSEEK_API_KEY." : r.status === 402 ? "O saldo da DeepSeek acabou. Coloque créditos na conta." : r.status === 429 ? "Muitos pedidos seguidos para a IA. Tente em alguns minutos." : `A IA não respondeu (erro ${r.status}). Tente de novo.`, 502);
+    throw falha(r.status === 401 ? "A chave da DeepSeek foi recusada. Confira a chave nos secrets do Supabase." : r.status === 402 ? "O saldo da DeepSeek acabou. Coloque créditos na conta." : r.status === 429 ? "Muitos pedidos seguidos para a IA. Tente em alguns minutos." : `A IA não respondeu (erro ${r.status}). Tente de novo.`, 502);
   }
   throw falha("A IA não respondeu.", 502);
 }

@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { dataBrasilia, emParalelo, interessaAoRadar, lerPaginas, pncpJson } from "./pncp.ts";
+import { dataBrasilia, emParalelo, interessaAoRadar, lerPaginas, ordenarAnexos, pncpJson } from "./pncp.ts";
 
 const fim = () => Date.now() + 5000;
 async function comFetch(f: (url: string, n: number) => Response, fn: (urls: string[]) => Promise<void>) {
@@ -36,4 +36,8 @@ Deno.test("reconhece os textos reais dos editais", () => {
   const nao = ["Gêneros alimentícios para o hospital municipal", "Trator para apoio à agricultura familiar", "Material de limpeza", null];
   for (const o of nao) assertEquals(interessaAoRadar(o, ["gêneros alimentícios", "agricultura familiar"]), false, String(o));
   assertEquals(interessaAoRadar("Aquisição de mel e própolis", ["própolis"]), true);
+});
+Deno.test("lê o edital antes dos outros anexos", () => {
+  const l = [{ titulo: "Aviso da Chamada Pública - DOU", tipo: "Outros Documentos" }, { titulo: "Projeto de Venda - Fulano", tipo: "Outros Documentos" }, { titulo: "documento (8).pdf", tipo: "Aviso de Contratação Direta" }, { titulo: "CHAMADA PUBLICA 003.2026", tipo: "Edital" }];
+  assertEquals(ordenarAnexos(l).map((a) => a.tipo), ["Edital", "Aviso de Contratação Direta", "Outros Documentos", "Outros Documentos"]);
 });

@@ -38,18 +38,19 @@ export function ProjetoVenda({ org, chamada: c, itens, catalogo = [] }: { org: s
     ]);
     const mm: Record<string, any> = {}; (ms ?? []).forEach((m: any) => (mm[m.id] = m)); setMembros(mm);
     const agg: Record<string, any> = {};
-    (prods ?? []).filter((p: any) => mm[p.member_id] && !/rejeit|cancel/i.test(p.status ?? '')).forEach((p: any) => {
+    (prods ?? []).filter((p: any) => mm[p.member_id] && Number(p.quantity) > 0 && !/reje|cancel/i.test(p.status ?? '')).forEach((p: any) => {
       const k = `${p.member_id}|${p.product_type}`; const m = mm[p.member_id];
       agg[k] ??= { member_id: p.member_id, nome: m.name, cpf: m.cpf, dap: m.caf_dap_number, produto: p.product_type, volume: 0 };
       agg[k].volume += Number(p.quantity) || 0;
     });
     const r = distribuirProjetoVenda(itens, Object.values(agg));
     setAvisos({ semDados: r.semDados, faltando: r.faltando });
+    const comprador = c.extracao?.classificacao ?? {}; // lido do edital pela IA
     const nMembros = new Set(r.alocacoes.map((a) => a.member_id)).size;
     setSt({
       alocacoes: [...(st?.alocacoes ?? []).filter((a) => a.manual), ...r.alocacoes],
       local: `${o?.city ?? P}/${o?.state ?? ''}`,
-      executora: { nome: c.orgao ?? P, cnpj: c.raw?.orgaoEntidade?.cnpj ?? c.extracao?.orgao_cnpj ?? P, municipio: `${c.municipio ?? P}/${c.uf ?? ''}`, endereco: c.extracao?.orgao_endereco ?? P, fone: '', representante: P, email: '' },
+      executora: { nome: c.orgao ?? P, cnpj: c.cnpj_comprador ?? comprador.cnpj_comprador ?? P, municipio: `${c.municipio ?? P}/${c.uf ?? ''}`, endereco: comprador.endereco_comprador ?? P, fone: comprador.telefone_comprador ?? '', representante: comprador.representante_comprador ?? P, email: comprador.email_comprador ?? '' },
       acompanhamento: `As entregas serão organizadas pela ${o?.name ?? 'cooperativa'} conforme o cronograma da Entidade Executora. Os produtos serão recebidos dos agricultores, conferidos (quantidade, qualidade e padrão) e transportados até os pontos de entrega. Cada entrega terá termo de recebimento assinado pelo responsável da escola/unidade, com registro em sistema de controle por agricultor e por produto, permitindo acompanhar o saldo do contrato e corrigir eventuais falhas de entrega.`,
       caracteristicas: `A ${o?.name ?? 'cooperativa'}${o?.cnpj ? `, CNPJ ${o.cnpj},` : ''} é uma organização da agricultura familiar com sede em ${o?.city ?? P}/${o?.state ?? ''}. Conta com ${Object.keys(mm).length} associados ativos, dos quais ${nMembros} participam deste projeto. Missão: [PREENCHER]. Área de abrangência: [PREENCHER]. Histórico: [PREENCHER].`,
     });

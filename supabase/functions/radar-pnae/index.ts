@@ -1,7 +1,7 @@
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { pedirJson } from "../_shared/ia.ts";
 import { SYSTEM_PROMPT } from "./prompt.ts";
-import { PNCP_API, dataBrasilia, emParalelo, interessaAoRadar, lerPaginas, pncpJson } from "./pncp.ts";
+import { PNCP_API, dataBrasilia, emParalelo, interessaAoRadar, lerPaginas, ordenarAnexos, pncpArquivo, pncpJson } from "./pncp.ts";
 import { compararChamada, mesesEntre, norm, dentroDoRaio, distanciaKm, dominioOficial, dentroDoPerfil, filtrarMesmoEstado, evidenciaValida, ufPermitida, parseLicitacaoPortal, objetoPnae, mesmoDominioOficial, variacoesDominio, caminhosComuns, saudeFonte, LINK_LICITACAO, TERMOS_PORTAL, parseCodeagro, parseResumoCodeagro, CODEAGRO_API, type Produto } from "./match.ts";
 
 const corsHeaders = {
@@ -521,24 +521,33 @@ async function analisar(sb: SupabaseClient, org: string, id: string) {
   const arquivos = (ver?.arquivos ?? []) as any[];
   const usados: string[] = [];
   let totalBytes = 0;
-  for (const a of arquivos.slice(0, 4)) {
+  const fim = Date.now() + 35_000; // o restante do tempo da função fica para a IA
+  let lidos = 0, escaneado = false, naoBaixou = false;
+  for (const a of ordenarAnexos(arquivos).slice(0, 4)) {
     try {
-      const r = await fetch(a.url);
-      const buf = new Uint8Array(await r.arrayBuffer());
-      const ct = r.headers.get("content-type") ?? "";
-      const isPdf = ct.includes("pdf") || (buf[0] === 0x25 && buf[1] === 0x50);
-      if (!isPdf || buf.length > 15_000_000 || totalBytes + buf.length > 25_000_000) { usados.push(`${a.titulo} (ignorado: ${isPdf ? "muito grande" : "formato não-PDF"})`); continue; }
+      const buf = await pncpArquivo(a.url, fim);
+      const isPdf = !!buf && buf[0] === 0x25 && buf[1] === 0x50;
+      if (!buf || !isPdf || buf.length > 15_000_000 || totalBytes + buf.length > 25_000_000) { usados.push(`${a.titulo} (ignorado: ${isPdf ? "muito grande" : "formato não-PDF"})`); continue; }
       totalBytes += buf.length;
       const texto = await textoPdf(buf);
-      if (!texto) { usados.push(`${a.titulo} (ignorado: PDF escaneado, sem texto)`); continue; }
+      if (!texto) { escaneado = true; usados.push(`${a.titulo} (ignorado: PDF escaneado, sem texto)`); continue; }
       content.push(`ARQUIVO: ${a.titulo ?? "edital"}.pdf (fonte: ${a.url})\n${texto}`);
-      usados.push(a.titulo ?? a.url);
-    } catch (e) { usados.push(`${a.titulo}: erro ao baixar`); }
+      usados.push(a.titulo ?? a.url); lidos++;
+    } catch (e) { console.warn("anexo", a.url, e); naoBaixou = true; usados.push(`${a.titulo}: erro ao baixar`); }
   }
-  if (!usados.some((u) => !u.includes("ignorado") && !u.includes("erro")) && ch.url_origem) {
+  if (!lidos && ch.url_origem) {
     const txt = await linkfy(ch.url_origem);
-    if (txt) { content.push(`PÁGINA (${ch.url_origem}) extraída via Linkfy:\n${txt}`); usados.push("página (Linkfy)"); }
+    if (txt) { content.push(`PÁGINA (${ch.url_origem}) extraída via Linkfy:\n${txt}`); usados.push("página (Linkfy)"); lidos++; }
   }
+  // sem o texto do edital a IA só teria o título para "analisar"
+  if (!lidos) {
+    const motivo = !arquivos.length && !ch.url_origem ? "Esta chamada não tem edital anexado, então não há o que ler."
+      : naoBaixou ? "O PNCP não entregou o edital agora. Tente de novo em alguns minutos."
+      : escaneado ? "O edital é uma imagem escaneada, sem texto para a IA ler. Abra a publicação original."
+      : "Não há edital em PDF nesta chamada. Abra a publicação original.";
+    throw Object.assign(new Error(motivo), { status: 422 });
+  }
+  if (ch.itens?.length) content.push('Os itens já vieram estruturados do PNCP: devolva "itens": [] e concentre-se nos demais campos.');
   const ext = sanitizeExtraction(await callAI(sb, org, "extrair", content));
   // Regras determinísticas com dados extraídos (itens do PNCP têm prioridade se existirem)
   const ctx = await loadCtx(sb, org);
@@ -546,7 +555,7 @@ async function analisar(sb: SupabaseClient, org: string, id: string) {
   const meses = mesesEntre(ext?.datas?.inicio_recebimento ?? ch.data_abertura, null);
   const cmp = compararChamada({ uf: ch.uf ?? ext?.classificacao?.uf, municipio: ch.municipio ?? ext?.classificacao?.municipio, itens, documentos_exigidos: ext.documentos_exigidos?.map((d: any) => typeof d === "string" ? d : d?.nome ?? JSON.stringify(d)) }, ctx.perfil, ctx.produtos, meses);
   const naoPnae = ext?.classificacao?.programa && ext.classificacao.programa !== "PNAE";
-  const pend = [...(ext.pendencias ?? []), ...cmp.documentos_pendentes.map((d: string) => `Documento exigido não consta no cadastro: ${d}`), ...(naoPnae ? [`Classificação da IA: programa = ${ext.classificacao.programa}`] : [])];
+  const pend = [...(escaneado ? ["Há anexo escaneado (imagem) que a IA não leu: confira a publicação original."] : []), ...(naoBaixou ? ["Um anexo não foi baixado do PNCP: clique em Reanalisar edital mais tarde."] : []), ...(ext.pendencias ?? []), ...cmp.documentos_pendentes.map((d: string) => `Documento exigido não consta no cadastro: ${d}`), ...(naoPnae ? [`Classificação da IA: programa = ${ext.classificacao.programa}`] : [])];
   await sb.from("radar_chamadas").update({
     extracao: { ...ext, arquivos_lidos: usados, modelo: AI_MODEL, analisado_em: new Date().toISOString() },
     comparacao: { ...cmp, fonte: "regras+extracao", meses }, aderencia: naoPnae ? 0 : cmp.aderencia, pendencias: pend,

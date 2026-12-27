@@ -10,17 +10,17 @@ const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const erroHttp = (msg: string, status: number) => Object.assign(new Error(msg), { status });
 
 /** O PNCP derruba conexões com frequência: tenta de novo antes de desistir, sem passar do limite `fim` (ms). */
-export async function pncpJson(url: string, fim: number, espera = 1000): Promise<any> {
+async function pncpBuscar<T>(url: string, fim: number, espera: number, ler: (r: Response) => Promise<T>): Promise<T | null> {
   let ultimo = "tempo esgotado";
   for (let i = 0; i < 4 && Date.now() < fim; i++) {
     if (i) await pausa(espera * 2 ** (i - 1));
     const limite = Math.min(20_000, fim - Date.now());
     if (limite <= 0) break;
     try {
-      const r = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(limite) });
+      const r = await fetch(url, { headers: { accept: "*/*" }, signal: AbortSignal.timeout(limite) });
       if (r.status === 204) return null;
+      if (r.ok) return await ler(r);
       const t = await r.text();
-      if (r.ok) return t ? JSON.parse(t) : null;
       ultimo = `erro ${r.status}`;
       if (r.status !== 429 && r.status < 500) throw erroHttp(`PNCP recusou a consulta (${r.status}): ${t.slice(0, 200)}`, r.status);
     } catch (e) {
@@ -29,6 +29,19 @@ export async function pncpJson(url: string, fim: number, espera = 1000): Promise
     }
   }
   throw new Error(`PNCP não respondeu (${ultimo})`);
+}
+
+export const pncpJson = (url: string, fim: number, espera = 1000): Promise<any> => pncpBuscar(url, fim, espera, async (r) => { const t = await r.text(); return t ? JSON.parse(t) : null; });
+export const pncpArquivo = (url: string, fim: number, espera = 1000) => pncpBuscar(url, fim, espera, async (r) => new Uint8Array(await r.arrayBuffer()));
+
+/** Põe o edital na frente de avisos, atas e propostas de terceiros, porque só os primeiros anexos são lidos. */
+export function ordenarAnexos<T extends { titulo?: string | null; tipo?: string | null }>(arquivos: T[]): T[] {
+  const peso = (a: T) => {
+    const x = norm(`${a.titulo ?? ""} ${a.tipo ?? ""}`);
+    if (/projeto de venda|homologa|adjudica|julgamento|ata de|jornal|\bdou\b|diario/.test(x)) return 3;
+    return /edital|chamada publica/.test(x) ? 0 : /termo de referencia|projeto ba|aviso/.test(x) ? 1 : 2;
+  };
+  return [...arquivos].sort((a, b) => peso(a) - peso(b));
 }
 
 /** Executa em paralelo limitado, para não sobrecarregar o PNCP. Para de iniciar itens depois de `fim`; devolve quantos ficaram. */
