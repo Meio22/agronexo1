@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Calculator, Receipt, DollarSign, Truck, Check, Upload, FileDown, Calendar } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { FIRMADAS } from '@/lib/vendas';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery } from '@tanstack/react-query';
 import jsPDF from 'jspdf';
@@ -141,7 +142,8 @@ const MemberPaymentsTab = () => {
     try {
       const { data, error } = await supabase
         .from('contract_products')
-        .select('product_type, value_per_unit')
+        .select('product_type, value_per_unit, contracts!inner(etapa)')
+        .in('contracts.etapa', FIRMADAS)
         .gt('value_per_unit', 0);
       
       if (error) throw error;

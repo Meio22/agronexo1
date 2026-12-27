@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { TrendingUp } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { FIRMADAS } from '@/lib/vendas';
 
 interface ChartData {
   product: string;
@@ -33,7 +34,8 @@ const SupplyDemandChart = () => {
       // Buscar dados de demanda (contract_products) - usando quantidade restante
       const { data: demandData, error: demandError } = await supabase
         .from('contract_products')
-        .select('product_type, quantity, used_quantity');
+        .select('product_type, quantity, used_quantity, contracts!inner(etapa)')
+        .in('contracts.etapa', FIRMADAS);
 
       if (demandError) throw demandError;
 

@@ -16,11 +16,18 @@ import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
 import { Contract, ContractProduct, MemberProduction, Member } from '@/types';
 import { useToast } from '@/hooks/use-toast';
-import { getFileUrl, openStorageFile } from '@/utils/fileUpload';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ClientStockReadOnly from '@/components/contracts/ClientStockReadOnly';
 import ContractClientAppTab from '@/components/contracts/ContractClientAppTab';
 import ContractDeliveriesTab from '@/components/contracts/ContractDeliveriesTab';
+import ContractProductsModal from '@/components/ContractProductsModal';
+import { ContractFileUpload } from '@/components/ContractFileUpload';
+import { VendaEtapas } from '@/components/contracts/VendaEtapas';
+import { VendaFormDialog } from '@/components/contracts/VendaFormDialog';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { useItensVenda } from '@/hooks/useVendas';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { canalDe, dataBR, firmada, situacao, type Venda } from '@/lib/vendas';
 
 interface ProductionLink {
   id: string;
@@ -48,7 +55,7 @@ const ContractDetails = () => {
   const { id } = useParams<{ id: string }>();
   const organizationId = useOrganizationId();
   const navigate = useNavigate();
-  const [contract, setContract] = useState<Contract | null>(null);
+  const [contract, setContract] = useState<Venda | null>(null);
   const [products, setProducts] = useState<ContractProductWithLinks[]>([]);
   const [productions, setProductions] = useState<(MemberProduction & { member: { name: string; email: string } })[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -56,6 +63,19 @@ const ContractDetails = () => {
   const [selectedProduction, setSelectedProduction] = useState<string>('');
   const [selectedProduct, setSelectedProduct] = useState<string>('');
   const [linkQuantity, setLinkQuantity] = useState<string>('');
+  const [editando, setEditando] = useState(false);
+  const [produtores, setProdutores] = useState(false);
+  const queryClient = useQueryClient();
+  const { data: itensVenda } = useItensVenda(id);
+  const { data: cliente } = useQuery({
+    queryKey: ['venda', 'cliente', contract?.cliente_id],
+    enabled: !!contract?.cliente_id,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('nfe_destinatarios').select('nome').eq('id', contract!.cliente_id!).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
   const { toast } = useToast();
 
 
@@ -66,9 +86,9 @@ const ContractDetails = () => {
     }
   }, [id]);
 
-  const fetchContractDetails = async () => {
+  const fetchContractDetails = async (aoFundo = false) => {
     try {
-      setIsLoading(true);
+      if (!aoFundo) setIsLoading(true);
       
       // Buscar dados do contrato
       const { data: contractData, error: contractError } = await supabase
@@ -134,6 +154,12 @@ const ContractDetails = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const guardarArquivo = async (caminho: string | null) => {
+    const { error } = await supabase.from('contracts').update({ contract_file_path: caminho }).eq('id', id);
+    if (error) toast({ title: 'O arquivo não ficou ligado à venda', description: error.message, variant: 'destructive' });
+    void fetchContractDetails(true);
   };
 
   const fetchAvailableProductions = async () => {
@@ -225,10 +251,6 @@ const ContractDetails = () => {
     }
   };
 
-  const downloadFile = (filePath: string, fileName: string) => {
-    openStorageFile('contracts', filePath, fileName).catch((e) => toast({ title: 'Erro', description: e.message, variant: 'destructive' }));
-  };
-
   const getSelectedProductData = () => {
     return products.find(p => p.id === selectedProduct);
   };
@@ -280,7 +302,7 @@ const ContractDetails = () => {
     <div className="space-y-6">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-4">
             <Link to="/contracts">
               <Button variant="outline" size="sm">
@@ -290,11 +312,15 @@ const ContractDetails = () => {
             </Link>
             <div>
               <h1 className="text-3xl font-bold text-gray-900">{contract.name}</h1>
-              <p className="text-gray-600">Detalhes do contrato</p>
+              <p className="text-gray-600">{cliente?.nome || 'Cliente não informado'} · {canalDe(contract)} · {contract.forma}{contract.numero && ` ${contract.numero}`}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" className="gap-2" onClick={() => navigate('/nfe?tab=emit')}>
+            <Button variant="outline" className="gap-2" disabled={!itensVenda} onClick={() => setEditando(true)}>
+              <Edit className="h-4 w-4" />
+              Editar venda
+            </Button>
+            {firmada(contract) && <><Button variant="outline" className="gap-2" onClick={() => navigate('/nfe?tab=emit')}>
               <Receipt className="h-4 w-4" />
               Emitir NFe
             </Button>
@@ -377,9 +403,16 @@ const ContractDetails = () => {
                 </div>
               </div>
             </DialogContent>
-          </Dialog>
+          </Dialog></>}
         </div>
         </div>
+
+        <VendaEtapas key={contract.etapa + contract.forma} venda={contract} onChanged={() => void fetchContractDetails(true)} onProdutores={() => setProdutores(true)} />
+        {organizationId && (
+          <VendaFormDialog open={editando} onOpenChange={setEditando} organizationId={organizationId} venda={itensVenda ? { venda: contract, itens: itensVenda } : null}
+            onSaved={() => { setEditando(false); toast({ title: 'Venda salva' }); void fetchContractDetails(true); }} />
+        )}
+        {produtores && <ContractProductsModal isOpen onClose={() => { setProdutores(false); void queryClient.invalidateQueries({ queryKey: ['venda-itens', id] }); void fetchContractDetails(true); }} contract={contract as Contract} />}
 
         {/* Informações Gerais do Contrato */}
 
@@ -393,21 +426,19 @@ const ContractDetails = () => {
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <p className="text-sm font-medium text-gray-500">Tipo</p>
-                <p className="text-lg font-semibold">{contract.type}</p>
+                <p className="text-sm font-medium text-gray-500">Canal</p>
+                <p className="text-lg font-semibold">{canalDe(contract)}</p>
               </div>
               <div>
                 <p className="text-sm font-medium text-gray-500">Status</p>
-                <Badge variant={contract.is_active ? "default" : "secondary"}>
-                  {contract.is_active ? "Ativo" : "Inativo"}
-                </Badge>
+                <StatusPill tone={situacao(contract).tone}>{situacao(contract).texto}</StatusPill>
               </div>
               <div>
                 <p className="text-sm font-medium text-gray-500">Período</p>
                 {contract.start_date && contract.end_date ? (
                   <div>
-                    <p className="font-medium">{new Date(contract.start_date).toLocaleDateString('pt-BR')}</p>
-                    <p className="text-sm text-gray-600">até {new Date(contract.end_date).toLocaleDateString('pt-BR')}</p>
+                    <p className="font-medium">{dataBR(contract.start_date)}</p>
+                    <p className="text-sm text-gray-600">até {dataBR(contract.end_date)}</p>
                   </div>
                 ) : (
                   <p>-</p>
@@ -418,6 +449,7 @@ const ContractDetails = () => {
                 <p className="text-lg font-semibold text-green-600">
                   R$ {totalContractValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
+                {contract.total_value != null && Math.abs(Number(contract.total_value) - totalContractValue) > 0.005 && <p className="text-sm text-muted-foreground">No documento: R$ {Number(contract.total_value).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>}
               </div>
             </div>
             
@@ -428,23 +460,15 @@ const ContractDetails = () => {
               </div>
             )}
             
-            {contract.contract_file_path && (
-              <div className="mt-4">
-                <p className="text-sm font-medium text-gray-500 mb-2">Arquivo do Contrato</p>
-                <Button
-                  variant="outline"
-                  onClick={() => downloadFile(contract.contract_file_path!, `${contract.name}_contrato`)}
-                  className="flex items-center space-x-2"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>Baixar Arquivo</span>
-                </Button>
+            {firmada(contract) && (
+              <div className="mt-4 max-w-md">
+                <ContractFileUpload contractId={contract.id} currentFilePath={contract.contract_file_path ?? undefined} onFileUploaded={(f) => void guardarArquivo(f)} onFileDeleted={() => void guardarArquivo(null)} />
               </div>
             )}
           </CardContent>
         </Card>
 
-        <Tabs defaultValue="produtos">
+        {firmada(contract) && <Tabs defaultValue="produtos">
           <TabsList>
             <TabsTrigger value="produtos">Produtos e Produções</TabsTrigger>
             <TabsTrigger value="entregas">Entregas</TabsTrigger>
@@ -565,7 +589,7 @@ const ContractDetails = () => {
           <TabsContent value="cliente" className="mt-6">
             {id && <ContractClientAppTab contractId={id} />}
           </TabsContent>
-        </Tabs>
+        </Tabs>}
       </div>
 
     </div>

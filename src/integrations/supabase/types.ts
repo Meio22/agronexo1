@@ -1247,6 +1247,43 @@ export type Database = {
           },
         ]
       }
+      contract_product_months: {
+        Row: {
+          contract_product_id: string
+          mes: string
+          organization_id: string
+          quantity: number
+        }
+        ComputedFields: never
+        Insert: {
+          contract_product_id: string
+          mes: string
+          organization_id?: string
+          quantity: number
+        }
+        Update: {
+          contract_product_id?: string
+          mes?: string
+          organization_id?: string
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_product_months_contract_product_id_fkey"
+            columns: ["contract_product_id"]
+            isOneToOne: false
+            referencedRelation: "contract_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_product_months_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contract_products: {
         Row: {
           contract_id: string
@@ -1310,15 +1347,25 @@ export type Database = {
       }
       contracts: {
         Row: {
+          assinado_em: string | null
+          canal: string | null
+          chamada: string | null
+          cliente_id: string | null
           contract_file_path: string | null
           created_at: string
           delivered_at: string | null
           description: string | null
+          encerrada_em: string | null
           end_date: string | null
+          etapa: string
+          forma: string
           id: string
           is_active: boolean
           name: string
+          numero: string | null
           organization_id: string | null
+          prazo_resposta: string | null
+          radar_chamada_id: string | null
           start_date: string | null
           total_value: number | null
           type: string
@@ -1326,30 +1373,50 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          assinado_em?: string | null
+          canal?: string | null
+          chamada?: string | null
+          cliente_id?: string | null
           contract_file_path?: string | null
           created_at?: string
           delivered_at?: string | null
           description?: string | null
+          encerrada_em?: string | null
           end_date?: string | null
+          etapa?: string
+          forma?: string
           id?: string
           is_active?: boolean
           name: string
+          numero?: string | null
           organization_id?: string | null
+          prazo_resposta?: string | null
+          radar_chamada_id?: string | null
           start_date?: string | null
           total_value?: number | null
           type: string
           updated_at?: string
         }
         Update: {
+          assinado_em?: string | null
+          canal?: string | null
+          chamada?: string | null
+          cliente_id?: string | null
           contract_file_path?: string | null
           created_at?: string
           delivered_at?: string | null
           description?: string | null
+          encerrada_em?: string | null
           end_date?: string | null
+          etapa?: string
+          forma?: string
           id?: string
           is_active?: boolean
           name?: string
+          numero?: string | null
           organization_id?: string | null
+          prazo_resposta?: string | null
+          radar_chamada_id?: string | null
           start_date?: string | null
           total_value?: number | null
           type?: string
@@ -1357,10 +1424,24 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "contracts_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "nfe_destinatarios"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "contracts_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contracts_radar_chamada_id_fkey"
+            columns: ["radar_chamada_id"]
+            isOneToOne: false
+            referencedRelation: "radar_chamadas"
             referencedColumns: ["id"]
           },
         ]
@@ -7790,6 +7871,10 @@ export type Database = {
       is_system_manager: { Args: Record<PropertyKey, never>; Returns: boolean }
       manage_client_inventory: {
         Args: { _action: string; _payload: Json }
+        Returns: string
+      }
+      salvar_venda: {
+        Args: { _dados: Json; _id: string | null; _itens: Json; _organization_id: string }
         Returns: string
       }
       serve_client_menu: { Args: { _menu_id: string }; Returns: undefined }

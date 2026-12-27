@@ -1,25 +1,25 @@
 import { openStorageFile } from '@/utils/fileUpload';
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Edit, Trash2, Eye, Download, FileText, Package, Filter, CheckCircle2 } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { KpiCard } from '@/components/ui/KpiCard';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { VendaFormDialog } from '@/components/contracts/VendaFormDialog';
+import { useCadastrosVenda } from '@/hooks/useVendas';
+import { fetchAll } from '@/lib/fetchAll';
+import { ETAPAS, canalDe, dataBR, emAndamento, firmada, situacao, vendaDaChamada, type FormVenda, type ItemBanco, type Venda } from '@/lib/vendas';
 
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useOrganizationQuery } from '@/hooks/useOrganizationId';
-import { ContractFileUpload } from '@/components/ContractFileUpload';
-import { downloadContractFile } from '@/utils/contractFileUpload';
 import ContractProductsModal from '@/components/ContractProductsModal';
 import ContractsDashboard from '@/components/ContractsDashboard';
 import ContractMembersExportDialog from '@/components/contracts/ContractMembersExportDialog';
@@ -27,12 +27,16 @@ import { Contract } from '@/types/index';
 
 const Contracts = () => {
   const { organizationId, loading: orgLoading } = useOrganizationQuery();
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingContract, setEditingContract] = useState<Contract | null>(null);
+  const [formAberto, setFormAberto] = useState(false);
+  const [editando, setEditando] = useState<{ venda: Venda; itens: ItemBanco[] } | null>(null);
+  const [inicial, setInicial] = useState<{ form: FormVenda; aviso?: string } | null>(null);
+  const [etapa, setEtapa] = useState<string | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
   const [selectedContractForProducts, setSelectedContractForProducts] = useState<Contract | null>(null);
   const [isProductsModalOpen, setIsProductsModalOpen] = useState(false);
   const [filterType, setFilterType] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'delivered' | 'cancelled'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'active' | 'delivered' | 'cancelled'>('all');
   const [pageSize, setPageSize] = useState<number>(30);
   const [page, setPage] = useState<number>(1);
   const { toast } = useToast();
@@ -42,14 +46,7 @@ const Contracts = () => {
     queryKey: ['contracts', organizationId],
     queryFn: async () => {
       if (!organizationId) return [];
-      const { data, error } = await supabase
-        .from('contracts')
-        .select('*')
-        .eq('organization_id', organizationId)
-        .order('created_at', { ascending: false });
-      
-      if (error) throw error;
-      return data as Contract[];
+      return fetchAll<Venda>((a, b) => supabase.from('contracts').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id').range(a, b));
     },
     enabled: !!organizationId,
   });
@@ -58,28 +55,49 @@ const Contracts = () => {
     queryKey: ['contract-products-all', organizationId],
     queryFn: async () => {
       if (!organizationId) return [];
-      const { data, error } = await supabase
-        .from('contract_products')
-        .select('contract_id, quantity, used_quantity, total_value, value_per_unit')
-        .eq('organization_id', organizationId);
-      if (error) throw error;
-      return data || [];
+      return fetchAll<{ contract_id: string; quantity: number; used_quantity: number; total_value: number | null; value_per_unit: number }>((a, b) => supabase.from('contract_products')
+        .select('contract_id, quantity, used_quantity, total_value, value_per_unit').eq('organization_id', organizationId).order('id').range(a, b));
     },
     enabled: !!organizationId,
   });
 
-  const contractTypes = [...new Set(contracts.map(c => c.type))];
+  const { data: cadastros } = useCadastrosVenda(organizationId);
+  // Chegou do Radar PNAE: abre a venda já preenchida com os itens da chamada
+  const doRadar = (location.state as { chamada?: Parameters<typeof vendaDaChamada>[0]; itens?: Parameters<typeof vendaDaChamada>[1] } | null);
+  React.useEffect(() => {
+    if (!doRadar?.chamada || !cadastros) return;
+    const { form, fora } = vendaDaChamada(doRadar.chamada, doRadar.itens ?? [], cadastros.clientes, cadastros.produtos);
+    setInicial({ form, aviso: `Preenchido com a chamada do Radar. Confira quantidades, preços e período antes de salvar.${fora.length ? ` ${fora.length === 1 ? 'Ficou de fora 1 item' : `Ficaram de fora ${fora.length} itens`} que a cooperativa não produz.` : ''}` });
+    setEditando(null);
+    setFormAberto(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [doRadar, cadastros, navigate, location.pathname]);
+
+  const editar = async (venda: Venda) => {
+    const { data, error } = await supabase.from('contract_products').select('*, contract_product_months(mes, quantity)').eq('contract_id', venda.id).order('created_at').order('id');
+    if (error) { toast({ title: 'Não foi possível abrir a venda', description: error.message, variant: 'destructive' }); return; }
+    setInicial(null);
+    setEditando({ venda, itens: data as unknown as ItemBanco[] });
+    setFormAberto(true);
+  };
+
+  const clienteNome = new Map((cadastros?.clientes ?? []).map((c) => [c.id, c.nome]));
+  const firmadas = contracts.filter(firmada);
+  const idsFirmados = new Set(firmadas.map((c) => c.id));
+  const contractTypes = [...new Set(contracts.map(canalDe))].sort();
   const filteredContracts = React.useMemo(() => {
-    return contracts.filter((c: any) => {
-      if (filterType !== 'all' && c.type !== filterType) return false;
+    return contracts.filter((c) => {
+      if (filterType !== 'all' && canalDe(c) !== filterType) return false;
+      if (etapa) return emAndamento(c) && c.etapa === etapa;
+      if (statusFilter === 'open') return !firmada(c) && !c.encerrada_em;
       if (statusFilter === 'active') return c.is_active && !c.delivered_at;
       if (statusFilter === 'delivered') return !!c.delivered_at;
-      if (statusFilter === 'cancelled') return !c.is_active && !c.delivered_at;
+      if (statusFilter === 'cancelled') return firmada(c) ? !c.is_active && !c.delivered_at : !!c.encerrada_em;
       return true;
     });
-  }, [contracts, filterType, statusFilter]);
+  }, [contracts, filterType, statusFilter, etapa]);
 
-  React.useEffect(() => { setPage(1); }, [filterType, statusFilter, pageSize]);
+  React.useEffect(() => { setPage(1); }, [filterType, statusFilter, etapa, pageSize]);
 
   const totalItems = filteredContracts.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -129,59 +147,6 @@ const Contracts = () => {
   });
 
 
-  const createContractMutation = useMutation({
-    mutationFn: async (contractData: Omit<Contract, 'id' | 'created_at' | 'updated_at'>) => {
-      const { data, error } = await supabase
-        .from('contracts')
-        .insert([contractData])
-        .select()
-        .single();
-      
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['contracts'] });
-      setIsDialogOpen(false);
-      setEditingContract(null);
-      toast({ title: 'Contrato criado com sucesso!' });
-    },
-    onError: (error) => {
-      toast({
-        title: 'Erro ao criar contrato',
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
-  });
-
-  const updateContractMutation = useMutation({
-    mutationFn: async ({ id, ...contractData }: Partial<Contract> & { id: string }) => {
-      const { data, error } = await supabase
-        .from('contracts')
-        .update(contractData)
-        .eq('id', id)
-        .select()
-        .single();
-      
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['contracts'] });
-      setIsDialogOpen(false);
-      setEditingContract(null);
-      toast({ title: 'Contrato atualizado com sucesso!' });
-    },
-    onError: (error) => {
-      toast({
-        title: 'Erro ao atualizar contrato',
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
-  });
-
   const deleteContractMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -193,59 +158,16 @@ const Contracts = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['contracts'] });
-      toast({ title: 'Contrato excluído com sucesso!' });
+      toast({ title: 'Venda excluída' });
     },
     onError: (error) => {
       toast({
-        title: 'Erro ao excluir contrato',
+        title: 'Erro ao excluir a venda',
         description: error.message,
         variant: 'destructive',
       });
     },
   });
-
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    
-    const contractData = {
-      name: formData.get('name') as string,
-      type: formData.get('type') as string,
-      description: formData.get('description') as string || undefined,
-      start_date: formData.get('start_date') as string || undefined,
-      end_date: formData.get('end_date') as string || undefined,
-      total_value: formData.get('total_value') ? parseFloat(formData.get('total_value') as string) : undefined,
-      is_active: true,
-      contract_file_path: editingContract?.contract_file_path,
-      organization_id: organizationId,
-    };
-
-    if (editingContract) {
-      updateContractMutation.mutate({ id: editingContract.id, ...contractData });
-    } else {
-      createContractMutation.mutate(contractData as any);
-    }
-  };
-
-  const handleFileUploaded = (filePath: string) => {
-    if (editingContract) {
-      updateContractMutation.mutate({
-        id: editingContract.id,
-        contract_file_path: filePath,
-      });
-      setEditingContract({ ...editingContract, contract_file_path: filePath });
-    }
-  };
-
-  const handleFileDeleted = () => {
-    if (editingContract) {
-      updateContractMutation.mutate({
-        id: editingContract.id,
-        contract_file_path: null,
-      });
-      setEditingContract({ ...editingContract, contract_file_path: undefined });
-    }
-  };
 
   const handleDownloadContract = async (filePath: string) => {
     try {
@@ -266,200 +188,98 @@ const Contracts = () => {
 
   return (
     <div className="space-y-6">
-      {/* Dashboard */}
-      <ContractsDashboard contracts={contracts} contractProducts={contractProducts} />
-
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Contratos</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Vendas e contratos</h1>
           <p className="text-muted-foreground">
-            Gerencie contratos de fornecimento e documentos
+            Da demanda do cliente ao contrato em execução
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Select value={filterType} onValueChange={setFilterType}>
             <SelectTrigger className="w-40">
-              <SelectValue placeholder="Filtrar tipo" />
+              <SelectValue placeholder="Filtrar canal" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Todos os tipos</SelectItem>
+              <SelectItem value="all">Todos os canais</SelectItem>
               {contractTypes.map(type => (
                 <SelectItem key={type} value={type}>{type}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
+          <Select value={statusFilter} onValueChange={(v) => { setEtapa(null); setStatusFilter(v as typeof statusFilter); }}>
             <SelectTrigger className="w-44">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os status</SelectItem>
-              <SelectItem value="active">Ativos</SelectItem>
+              <SelectItem value="open">Em negociação</SelectItem>
+              <SelectItem value="active">Contratos ativos</SelectItem>
               <SelectItem value="delivered">Entregues</SelectItem>
-              <SelectItem value="cancelled">Cancelados</SelectItem>
+              <SelectItem value="cancelled">Inativos e não fechados</SelectItem>
             </SelectContent>
           </Select>
-          <ContractMembersExportDialog contracts={contracts as any} />
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="mr-2 h-4 w-4" />
-                Novo Contrato
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle>
-                  {editingContract ? 'Editar Contrato' : 'Novo Contrato'}
-                </DialogTitle>
-                <DialogDescription>
-                  Crie ou edite informações do contrato
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <Label htmlFor="name">Nome do Contrato</Label>
-                  <Input
-                    id="name"
-                    name="name"
-                    defaultValue={editingContract?.name}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="type">Tipo</Label>
-                  <Select name="type" defaultValue={editingContract?.type}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione o tipo" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="PAA">PAA</SelectItem>
-                      <SelectItem value="PNAE">PNAE</SelectItem>
-                      <SelectItem value="Fornecimento">Fornecimento</SelectItem>
-                      <SelectItem value="Cooperação">Cooperação</SelectItem>
-                      <SelectItem value="Outros">Outros</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="start_date">Data de Início</Label>
-                  <Input
-                    id="start_date"
-                    name="start_date"
-                    type="date"
-                    defaultValue={editingContract?.start_date}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="end_date">Data de Fim</Label>
-                  <Input
-                    id="end_date"
-                    name="end_date"
-                    type="date"
-                    defaultValue={editingContract?.end_date}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="total_value">Valor Total (R$)</Label>
-                  <Input
-                    id="total_value"
-                    name="total_value"
-                    type="number"
-                    step="0.01"
-                    defaultValue={editingContract?.total_value}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="description">Descrição</Label>
-                  <Textarea
-                    id="description"
-                    name="description"
-                    defaultValue={editingContract?.description}
-                  />
-                </div>
-                
-                {editingContract && (
-                  <ContractFileUpload
-                    contractId={editingContract.id}
-                    currentFilePath={editingContract.contract_file_path}
-                    onFileUploaded={handleFileUploaded}
-                    onFileDeleted={handleFileDeleted}
-                  />
-                )}
-                
-                <div className="flex justify-end space-x-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setIsDialogOpen(false);
-                      setEditingContract(null);
-                    }}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button type="submit">
-                    {editingContract ? 'Atualizar' : 'Criar'}
-                  </Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <ContractMembersExportDialog contracts={firmadas} />
+          <Button onClick={() => { setInicial(null); setEditando(null); setFormAberto(true); }}>
+            <Plus className="mr-2 h-4 w-4" />
+            Nova venda
+          </Button>
         </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {ETAPAS.map((e) => {
+          const vs = contracts.filter((c) => c.etapa === e.id && emAndamento(c));
+          const valor = vs.reduce((t, c) => t + (Number(c.total_value) || deliveryMap.get(c.id)?.totalValue || 0), 0);
+          return <KpiCard key={e.id} label={e.plural} value={vs.length} detail={valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} active={etapa === e.id} onClick={() => { setStatusFilter('all'); setEtapa(etapa === e.id ? null : e.id); }} />;
+        })}
       </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Lista de Contratos</CardTitle>
+            <CardTitle>{ETAPAS.find((e) => e.id === etapa)?.plural ?? 'Todas as vendas'}</CardTitle>
             <CardDescription>
-              {filterType === 'all' ? 'Todos os contratos cadastrados' : `Contratos do tipo ${filterType}`}
+              Clique no nome para ver o próximo passo.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <div>Carregando contratos...</div>
+              <div>Carregando vendas...</div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Nome</TableHead>
-                    <TableHead>Tipo</TableHead>
+                    <TableHead>Canal</TableHead>
                     <TableHead>Período</TableHead>
                     <TableHead>Valor Total</TableHead>
                     <TableHead>Entrega</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Documento</TableHead>
+                    <TableHead>Etapa</TableHead>
                     <TableHead>Ações</TableHead>
 
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+                  {!paginatedContracts.length && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Nenhuma venda aqui.</TableCell></TableRow>}
                   {paginatedContracts.map((contract) => (
                     <TableRow key={contract.id}>
-                      <TableCell className="font-medium">{contract.name}</TableCell>
+                      <TableCell className="font-medium"><Link className="hover:underline focus-visible:underline" to={`/contracts/${contract.id}`}>{contract.name}</Link><span className="block text-xs font-normal text-muted-foreground">{[contract.cliente_id && clienteNome.get(contract.cliente_id), `${contract.forma}${contract.numero ? ` ${contract.numero}` : ''}`].filter(Boolean).join(' · ')}</span></TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{contract.type}</Badge>
+                        <Badge variant="secondary">{canalDe(contract)}</Badge>
                       </TableCell>
                       <TableCell>
-                        {contract.start_date && contract.end_date ? (
-                          <>
-                            {new Date(contract.start_date).toLocaleDateString('pt-BR')} - {' '}
-                            {new Date(contract.end_date).toLocaleDateString('pt-BR')}
-                          </>
-                        ) : (
-                          '-'
-                        )}
+                        {contract.start_date || contract.end_date ? `${dataBR(contract.start_date) || '…'} a ${dataBR(contract.end_date) || '…'}` : '-'}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         {contract.total_value
                           ? `R$ ${contract.total_value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
                           : '-'
                         }
                       </TableCell>
-                      <TableCell className="min-w-[220px]">
+                      <TableCell className="min-w-[180px]">
                         {(() => {
                           const d = deliveryMap.get(contract.id);
-                          const isDelivered = !!(contract as any).delivered_at;
+                          const isDelivered = !!contract.delivered_at;
                           const fmt = (n: number) => `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                           const totalValue = d?.totalValue || contract.total_value || 0;
                           if (isDelivered) {
@@ -502,40 +322,24 @@ const Contracts = () => {
 
 
                       <TableCell>
-                        {(contract as any).delivered_at ? (
-                          <Badge className="bg-green-600 hover:bg-green-700">Entregue</Badge>
-                        ) : (
-                          <Badge variant={contract.is_active ? 'default' : 'secondary'}>
-                            {contract.is_active ? 'Ativo' : 'Inativo'}
-                          </Badge>
-                        )}
+                        <StatusPill tone={situacao(contract).tone}>{situacao(contract).texto}</StatusPill>
                       </TableCell>
                       <TableCell>
-
-                        {contract.contract_file_path ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDownloadContract(contract.contract_file_path!)}
-                          >
-                            <FileText className="h-4 w-4 mr-1" />
-                            Ver
-                          </Button>
-                        ) : (
-                          <span className="text-muted-foreground text-sm">Sem arquivo</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex space-x-2">
+                        <div className="flex space-x-1">
                           <Link to={`/contracts/${contract.id}`}>
-                            <Button variant="outline" size="sm" title="Abrir contrato (App do Cliente)">
+                            <Button variant="outline" size="sm" title="Abrir venda">
                               <Eye className="h-4 w-4" />
                             </Button>
                           </Link>
+                          {contract.contract_file_path && (
+                            <Button variant="outline" size="sm" title="Abrir documento" aria-label={`Abrir documento de ${contract.name}`} onClick={() => handleDownloadContract(contract.contract_file_path!)}>
+                              <FileText className="h-4 w-4" />
+                            </Button>
+                          )}
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleManageProducts(contract)}
+                            onClick={() => handleManageProducts(contract as Contract)}
                             title="Gerenciar Produtos"
                           >
                             <Package className="h-4 w-4" />
@@ -544,14 +348,13 @@ const Contracts = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => {
-                              setEditingContract(contract);
-                              setIsDialogOpen(true);
-                            }}
+                            title="Editar"
+                            aria-label={`Editar ${contract.name}`}
+                            onClick={() => void editar(contract)}
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
-                          {contract.is_active && !(contract as any).delivered_at && (
+                          {contract.is_active && !contract.delivered_at && (
                             <Button
                               variant="outline"
                               size="sm"
@@ -570,7 +373,9 @@ const Contracts = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => deleteContractMutation.mutate(contract.id)}
+                            title="Excluir"
+                            aria-label={`Excluir ${contract.name}`}
+                            onClick={() => { if (window.confirm(`Excluir "${contract.name}" com todos os itens? Não dá para desfazer.`)) deleteContractMutation.mutate(contract.id); }}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -607,6 +412,14 @@ const Contracts = () => {
             </div>
           </CardContent>
         </Card>
+
+      {/* Só o que foi firmado entra nos totais de contratos */}
+      <ContractsDashboard contracts={firmadas as Contract[]} contractProducts={contractProducts.filter((p) => idsFirmados.has(p.contract_id))} />
+
+        {organizationId && (
+          <VendaFormDialog open={formAberto} onOpenChange={setFormAberto} organizationId={organizationId} venda={editando} inicial={inicial}
+            onSaved={(id) => { setFormAberto(false); toast({ title: 'Venda salva' }); if (!editando) navigate(`/contracts/${id}`); }} />
+        )}
 
         {/* Modal de Produtos do Contrato */}
         {selectedContractForProducts && (

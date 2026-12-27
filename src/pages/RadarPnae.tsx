@@ -16,7 +16,7 @@ import { useOrganizationId } from '@/hooks/useOrganizationId';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
 import { useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import PnaeGuidelines from './PnaeGuidelines';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -322,6 +322,9 @@ function Detalhe({ org, chamada: c, onClose, onChanged }: { org: string; chamada
   const [busy, setBusy] = useState<string | null>(null);
   const [versoes, setVersoes] = useState<any[]>([]);
   const [tab, setTab] = useState('itens');
+  const navigate = useNavigate();
+  const [venda, setVenda] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => { db.from('contracts').select('id,name').eq('radar_chamada_id', c.id).order('created_at', { ascending: false }).limit(1).then(({ data }: any) => setVenda(data?.[0] ?? null)); }, [c.id]);
   useEffect(() => { db.from('radar_chamada_versoes').select('id,tipo,captured_at,arquivos,hash').eq('chamada_id', c.id).order('captured_at', { ascending: false }).then(({ data }: any) => setVersoes(data ?? [])); }, [c.id, c.minuta]);
 
   const run = async (action: string) => {
@@ -349,6 +352,12 @@ function Detalhe({ org, chamada: c, onClose, onChanged }: { org: string; chamada
           {!c.confirmada && <Button size="sm" variant="secondary" onClick={async () => { await db.from('radar_chamadas').update({ confirmada: true, status: 'aberto', revisao_status: 'nova' }).eq('id', c.id); await onChanged(); }}>Confirmar como publicação oficial</Button>}
           <Button size="sm" onClick={() => run('analisar')} disabled={!!busy}><Sparkles className="h-4 w-4 mr-1" />{busy === 'analisar' ? 'Lendo edital…' : ext ? 'Reanalisar edital' : 'Ler edital com IA'}</Button>
           <Button size="sm" variant="secondary" onClick={() => setTab('minuta')} disabled={!c.confirmada}><FileText className="h-4 w-4 mr-1" />Gerar projeto de venda (Anexo VI)</Button>
+          {venda
+            ? <Button size="sm" variant="outline" asChild><Link to={`/contracts/${venda.id}`}>Ver venda criada</Link></Button>
+            : <Button size="sm" variant="outline" disabled={!cmp?.itens?.length} title={cmp?.itens?.length ? undefined : 'Leia o edital primeiro para ter a lista de itens'} onClick={() => navigate('/contracts', { state: {
+                chamada: { id: c.id, numero: c.numero, orgao: c.orgao, cnpj_comprador: c.cnpj_comprador, municipio: c.municipio, uf: c.uf, prazo_final: c.prazo_final, objeto: c.objeto },
+                itens: cmp.itens.map((i: any, k: number) => ({ produto: i.produto, descricao: i.descricao, unidade: i.unidade, volume_demanda: i.volume_demanda, volume_sugerido: i.volume_sugerido, preco: precoItem(c, i, k).unit })),
+              } })}><PackagePlus className="h-4 w-4 mr-1" />Criar venda</Button>}
         </div>
 
         {(cmp?.eliminatorios?.length > 0 || c.pendencias?.length > 0) && (

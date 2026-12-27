@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { TrendingUp, TrendingDown, Package, AlertTriangle, CheckCircle, Filter } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { FIRMADAS } from '@/lib/vendas';
 
 interface ProductMetric {
   product: string;
@@ -46,7 +47,8 @@ const ProductMetricsCards = () => {
       // Buscar dados de demanda (contract_products) - usando quantidade restante
       const { data: demandData, error: demandError } = await supabase
         .from('contract_products')
-        .select('product_type, quantity, used_quantity');
+        .select('product_type, quantity, used_quantity, contracts!inner(etapa)')
+        .in('contracts.etapa', FIRMADAS);
 
       if (demandError) throw demandError;
 

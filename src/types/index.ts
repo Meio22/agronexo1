@@ -183,6 +183,9 @@ export interface Contract {
   total_value?: number;
   created_at: string;
   updated_at: string;
+  etapa?: string;
+  forma?: string;
+  canal?: string;
 }
 
 export interface ContractProduct {

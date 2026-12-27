@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Package, Download } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { FIRMADAS } from '@/lib/vendas';
 import { format, startOfDay, endOfDay } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import * as XLSX from 'xlsx';
@@ -192,8 +193,9 @@ const ProductConsolidation: React.FC<ProductConsolidationProps> = ({ selectedCat
           unit, 
           quantity, 
           used_quantity,
-          contracts!inner(created_at)
-        `);
+          contracts!inner(created_at, etapa)
+        `)
+        .in('contracts.etapa', FIRMADAS);
 
       // Aplicar filtro de data nos contratos
       if (dateFrom || dateTo) {
