@@ -17,7 +17,7 @@
         var m = location.pathname.match(/^\/([^/]+)\/(cliente|app)(\/|$)/);
         var href = '/manifest.webmanifest';
         if (m) {
-          href = 'https://atjdbiqogvzyqzfyiezm.supabase.co/functions/v1/app-manifest?slug=' + encodeURIComponent(m[1]) +
+          href = '%VITE_SUPABASE_URL%/functions/v1/app-manifest?slug=' + encodeURIComponent(m[1]) +
             '&kind=' + (m[2] === 'cliente' ? 'cliente' : 'cooperado') + '&origin=' + encodeURIComponent(location.origin);
         }
         var l = document.createElement('link'); l.rel = 'manifest'; l.href = href;

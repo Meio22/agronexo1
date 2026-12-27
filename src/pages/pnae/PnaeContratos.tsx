@@ -17,7 +17,7 @@ import { Search, Eye, FileText, Truck, CheckCircle, Clock, AlertTriangle, Packag
 import { generateContractTemplatePDF } from '@/utils/contractTemplatePrint';
 import { format } from 'date-fns';
 
-const SUPABASE_URL = 'https://atjdbiqogvzyqzfyiezm.supabase.co';
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 
 interface Contrato {
   id: string;

@@ -1,1 +1,12 @@
-project_id = "atjdbiqogvzyqzfyiezm"
+project_id = "bwyhuzeimfggpllzeaud"
+
+# Chamadas sem login do Supabase; app-manifest é público e as outras conferem o próprio código interno.
+[functions.app-manifest]
+verify_jwt = false
+
+[functions.client-alerts]
+verify_jwt = false
+
+[functions.send-push]
+verify_jwt = false
+
