@@ -15,6 +15,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { API_SERVICES, UsageRow, currentMonth } from '@/lib/apiUsage';
 import { UsageBar } from '@/components/usage/UsageBar';
+import { MasterInviteCell } from '@/components/gestor/MasterInvite';
+import { loadMasterStatus } from '@/lib/masterInvite';
+import { LoadError } from '@/components/ui/LoadError';
 import { LimitsEditor, LimitForm, defaultLimits } from '@/components/usage/LimitsEditor';
 
 const lastMonths = (n: number) => {
@@ -53,6 +56,11 @@ const GestorOrganizacao = () => {
     setUsage(r);
     setLimits(defaultLimits().map((d) => { const l = r?.limits?.[d.service]; return l ? { service: d.service, enabled: l.enabled, monthly_limit: l.limit } : { ...d, monthly_limit: null }; }));
   };
+  const [master, setMaster] = useState<Awaited<ReturnType<typeof loadMasterStatus>> | null>(null);
+  const [masterFailed, setMasterFailed] = useState(false);
+  const loadMaster = async () => {
+    try { setMaster(await loadMasterStatus()); setMasterFailed(false); } catch { setMasterFailed(true); }
+  };
   const loadUsers = async () => {
     const { data } = await supabase.rpc('get_master_users_for_system_manager' as any);
     setUsers(((data as any[]) || []).filter((u) => u.organization_id === id));
@@ -60,7 +68,7 @@ const GestorOrganizacao = () => {
 
   useEffect(() => {
     if (!id) return;
-    loadOrg(); loadUsage(); loadUsers();
+    loadOrg(); loadUsage(); loadUsers(); loadMaster();
     supabase.rpc('get_org_metrics' as any, { p_org: id }).then(({ data }) => setMetrics(data || {}));
     supabase.from('api_usage_log' as any).select('created_at,service,action,error').eq('organization_id', id).eq('success', false).order('created_at', { ascending: false }).limit(15).then(({ data }) => setErrors((data as any) || []));
     const months = lastMonths(6);
@@ -175,7 +183,12 @@ const GestorOrganizacao = () => {
           </div>
         </TabsContent>
 
-        <TabsContent value="usuarios">
+        <TabsContent value="usuarios" className="space-y-4">
+          <Card><CardHeader><CardTitle className="text-base">Usuário master</CardTitle></CardHeader>
+            <CardContent>
+              {masterFailed && <LoadError what="o convite" onRetry={loadMaster} />}
+              {master && <MasterInviteCell org={org} invite={master.invites[org.id]} hasOwner={master.owners.has(org.id)} onSent={loadMaster} />}
+            </CardContent></Card>
           <Card><CardHeader className="flex flex-row items-center justify-between"><CardTitle className="text-base">Administradores</CardTitle>
             <Button size="sm" onClick={() => setNewUser({ name: '', email: '' })}><Plus className="h-4 w-4 mr-1" />Novo administrador</Button></CardHeader>
             <CardContent>

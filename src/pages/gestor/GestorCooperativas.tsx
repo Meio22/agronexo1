@@ -16,10 +16,14 @@ import { Copy } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_SERVICES, UsageRow, currentMonth, usageStatus } from '@/lib/apiUsage';
 import { UsageBar } from '@/components/usage/UsageBar';
+import { MasterInviteCell } from '@/components/gestor/MasterInvite';
+import { loadMasterStatus, sendMasterInvite } from '@/lib/masterInvite';
+import { LoadError } from '@/components/ui/LoadError';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 const slugify = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const emptyWizard = { name: '', slug: '', org_type: 'cooperativa', cnpj: '', address: '', city: '', state: '', zip_code: '', phone: '', email: '', logo_url: '' };
-const emptyAdmin = { name: '', email: '', password: '' };
+const emptyAdmin = { mode: 'convite', name: '', email: '', password: '' };
 
 interface Org {
   id: string;
@@ -55,6 +59,12 @@ const GestorCooperativas = () => {
   }, []);
   const nearLimit = (id: string) => { const r = usage[id]; if (!r) return false;
     return API_SERVICES.some((s) => { const l = r.limits?.[s.key]; if (!l) return false; const lv = usageStatus(Number(r[s.key] || 0), l.limit, l.enabled).level; return lv === 'alerta' || lv === 'bloqueado'; }); };
+  const [master, setMaster] = useState<Awaited<ReturnType<typeof loadMasterStatus>> | null>(null);
+  const [masterFailed, setMasterFailed] = useState(false);
+  const fetchMaster = async () => {
+    try { setMaster(await loadMasterStatus()); setMasterFailed(false); } catch { setMasterFailed(true); }
+  };
+  useEffect(() => { fetchMaster(); }, []);
   const [wizOpen, setWizOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [wiz, setWiz] = useState<any>(emptyWizard);
@@ -66,15 +76,19 @@ const GestorCooperativas = () => {
   const openWizard = () => { setWiz(emptyWizard); setAdm(emptyAdmin); setLims(defaultLimits()); setStep(1); setSlugTouched(false); setWizOpen(true); };
   const slugOk = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(wiz.slug);
   const step1Ok = wiz.name.trim().length >= 2 && slugOk;
-  const step2Ok = adm.name.trim().length >= 2 && /\S+@\S+\.\S+/.test(adm.email) && adm.password.length >= 8;
+  const step2Ok = adm.name.trim().length >= 2 && /\S+@\S+\.\S+/.test(adm.email) && (adm.mode === 'convite' || adm.password.length >= 8);
   const finishWizard = async () => {
     setSaving(true);
-    const { data, error } = await supabase.functions.invoke('gestor-create-organization', { body: { org: wiz, admin: adm, limits: lims } });
-    setSaving(false);
+    const { data, error } = await supabase.functions.invoke('gestor-create-organization', { body: { org: wiz, admin: adm.mode === 'convite' ? null : { name: adm.name, email: adm.email, password: adm.password }, limits: lims } });
     const msg = (data as any)?.error || (error && (await (error as any).context?.json?.().then((j: any) => j.error).catch(() => null))) || error?.message;
-    if (msg) return toast.error(msg);
-    toast.success(`Cooperativa criada. O administrador já pode entrar com ${adm.email}.`);
-    setWizOpen(false); fetchOrgs();
+    if (msg) { setSaving(false); return toast.error(msg); }
+    if (adm.mode === 'convite') {
+      const r = await sendMasterInvite({ organizationId: (data as any).organization_id, name: adm.name, email: adm.email });
+      if (r.error) toast.error(`Cooperativa criada, mas o convite não foi enviado: ${r.error} Use "Convidar usuário master" na lista.`, { duration: 12000 });
+      else toast.success(`Cooperativa criada e convite enviado para ${adm.email}.`);
+    } else toast.success(`Cooperativa criada. O administrador já pode entrar com ${adm.email}.`);
+    setSaving(false);
+    setWizOpen(false); fetchOrgs(); fetchMaster();
   };
   const copy = (t: string) => { navigator.clipboard.writeText(t); toast.success('Link copiado'); };
 
@@ -165,6 +179,7 @@ const GestorCooperativas = () => {
           </div>
         </CardHeader>
         <CardContent>
+          {masterFailed && <div className="mb-4"><LoadError what="os convites" onRetry={fetchMaster} /></div>}
           {loading ? (
             <div className="text-center py-8 text-muted-foreground">Carregando...</div>
           ) : (
@@ -175,6 +190,7 @@ const GestorCooperativas = () => {
                   <TableHead>CNPJ</TableHead>
                   <TableHead>Cidade/UF</TableHead>
                   <TableHead>Uso do mês</TableHead>
+                  <TableHead>Usuário master</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
@@ -198,6 +214,7 @@ const GestorCooperativas = () => {
                             <UsageBar used={Number(usage[o.id][s.key] || 0)} limit={l ? l.limit : null} enabled={l ? l.enabled : true} /></div>); })}
                       </div>
                     </TableCell>
+                    <TableCell>{master && <MasterInviteCell org={o} invite={master.invites[o.id]} hasOwner={master.owners.has(o.id)} onSent={fetchMaster} />}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Switch checked={!!o.is_active} onCheckedChange={() => toggleActive(o)} />
@@ -211,7 +228,7 @@ const GestorCooperativas = () => {
                   </TableRow>
                 ))}
                 {filtered.length === 0 && (
-                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Nenhuma cooperativa encontrada</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Nenhuma cooperativa encontrada</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>
@@ -290,8 +307,12 @@ const GestorCooperativas = () => {
               <p className="text-sm text-muted-foreground">Usuário master (dono) da cooperativa. Ele poderá cadastrar os demais usuários.</p>
               <div><Label>Nome *</Label><Input value={adm.name} onChange={(e) => setAdm({ ...adm, name: e.target.value })} /></div>
               <div><Label>E-mail *</Label><Input type="email" value={adm.email} onChange={(e) => setAdm({ ...adm, email: e.target.value.trim() })} /></div>
-              <div><Label>Senha inicial * (mín. 8 caracteres)</Label><Input type="text" value={adm.password} onChange={(e) => setAdm({ ...adm, password: e.target.value })} />
-                <p className="text-xs text-muted-foreground">Envie ao administrador; ele será orientado a trocar no primeiro acesso.</p></div>
+              <RadioGroup value={adm.mode} onValueChange={(mode) => setAdm({ ...adm, mode })} className="gap-2 pt-1">
+                <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="convite" />Enviar convite por e-mail para ele criar a senha (recomendado)</label>
+                <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="senha" />Definir uma senha inicial agora</label>
+              </RadioGroup>
+              {adm.mode === 'senha' && <div><Label>Senha inicial * (mín. 8 caracteres)</Label><Input type="text" value={adm.password} onChange={(e) => setAdm({ ...adm, password: e.target.value })} />
+                <p className="text-xs text-muted-foreground">Envie ao administrador; ele será orientado a trocar no primeiro acesso.</p></div>}
             </div>
           )}
           {step === 3 && <LimitsEditor value={lims} onChange={setLims} />}

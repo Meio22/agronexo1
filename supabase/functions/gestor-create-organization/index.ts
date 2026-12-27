@@ -14,7 +14,7 @@ const Body = z.object({
     cnpj: opt, address: opt, city: opt, state: z.string().trim().max(2).optional().nullable(),
     zip_code: opt, phone: opt, email: opt, logo_url: z.string().url().optional().nullable().or(z.literal("")),
   }),
-  admin: z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email(), password: z.string().min(8).max(72) }),
+  admin: z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email(), password: z.string().min(8).max(72) }).nullish(), // vazio = o master entra por convite (função convidar-master)
   limits: z.array(z.object({ service: z.enum(SERVICES), enabled: z.boolean(), monthly_limit: z.number().int().min(0).nullable() })).default([]),
 });
 
@@ -48,16 +48,19 @@ Deno.serve(async (req) => {
       await sb.from("organizations").delete().eq("id", orgId);
     };
 
-    const { data: u, error: uErr } = await sb.auth.admin.createUser({
-      email: admin.email, password: admin.password, email_confirm: true, user_metadata: { name: admin.name, must_change_password: true },
-    });
-    if (uErr || !u.user) { await rollback(); return json({ error: uErr?.message?.includes("already") ? "Já existe um usuário com esse e-mail." : (uErr?.message || "Falha ao criar administrador") }, 400); }
-    const userId = u.user.id;
+    let userId: string | undefined;
+    if (admin) {
+      const { data: u, error: uErr } = await sb.auth.admin.createUser({
+        email: admin.email, password: admin.password, email_confirm: true, user_metadata: { name: admin.name, must_change_password: true },
+      });
+      if (uErr || !u.user) { await rollback(); return json({ error: uErr?.message?.includes("already") ? "Já existe um usuário com esse e-mail." : (uErr?.message || "Falha ao criar administrador") }, 400); }
+      userId = u.user.id;
 
-    await new Promise((r) => setTimeout(r, 600));
-    await sb.from("profiles").update({ name: admin.name, organization_id: orgId, role: "user" }).eq("user_id", userId);
-    const { error: linkErr } = await sb.from("user_organizations").insert({ user_id: userId, organization_id: orgId, role: "owner", is_default: true });
-    if (linkErr) { await rollback(userId); return json({ error: "Falha ao vincular administrador: " + linkErr.message }, 400); }
+      await new Promise((r) => setTimeout(r, 600));
+      await sb.from("profiles").update({ name: admin.name, organization_id: orgId, role: "user" }).eq("user_id", userId);
+      const { error: linkErr } = await sb.from("user_organizations").insert({ user_id: userId, organization_id: orgId, role: "owner", is_default: true });
+      if (linkErr) { await rollback(userId); return json({ error: "Falha ao vincular administrador: " + linkErr.message }, 400); }
+    }
 
     if (limits.length) {
       const { error: lErr } = await sb.from("organization_api_limits").insert(limits.map((l) => ({ ...l, organization_id: orgId })));

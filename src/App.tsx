@@ -10,6 +10,7 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import ProtectedAdminRoute from "@/components/ProtectedAdminRoute";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
+import DefinirSenha from "./pages/DefinirSenha";
 import Members from "./pages/Members";
 import Production from "./pages/Production";
 import ReconciliacaoContratos from "./pages/ReconciliacaoContratos";
@@ -164,6 +165,7 @@ const App = () => (
           <BrowserRouter>
             <Routes>
               <Route path="/auth" element={<PnaeAuthProvider><Auth /></PnaeAuthProvider>} />
+              <Route path="/definir-senha" element={<DefinirSenha />} />
               <Route
                 path="/"
                 element={

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Convite de acesso ao [NOME_DO_SISTEMA]</title>
+</head>
+<body style="margin:0; padding:0; background-color:#f0efed; -webkit-text-size-adjust:100%;">
+<div style="display:none; max-height:0; overflow:hidden; font-size:1px; line-height:1px; color:#f0efed;">Crie sua senha para começar a usar o [NOME_DO_SISTEMA].</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f0efed" style="background-color:#f0efed;">
+  <tr>
+    <td align="center" style="padding:32px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:560px; background-color:#ffffff; border-radius:8px;" bgcolor="#ffffff">
+
+        <!-- LOGO: troque [URL_DA_LOGO] por um link público https de imagem PNG ou JPG (SVG não aparece no Gmail/Outlook) -->
+        <tr>
+          <td align="center" bgcolor="#134f58" style="background-color:#134f58; padding:28px 24px; border-radius:8px 8px 0 0;">
+            <img src="[URL_DA_LOGO]" alt="[NOME_DO_SISTEMA]" width="180" style="display:block; width:180px; max-width:100%; height:auto; border:0; color:#ffffff; font-family:Arial, Helvetica, sans-serif; font-size:22px; font-weight:bold;">
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:32px 28px 8px 28px; font-family:Arial, Helvetica, sans-serif; color:#1f2d30;">
+            <h1 style="margin:0 0 16px 0; font-size:22px; line-height:1.3; color:#134f58;">{{ if .Data.name }}Bem-vindo(a), {{ .Data.name }}!{{ else }}Bem-vindo(a)!{{ end }}</h1>
+            <p style="margin:0 0 14px 0; font-size:16px; line-height:1.6;">{{ if .Data.cooperativa_nome }}A cooperativa <strong>{{ .Data.cooperativa_nome }}</strong>{{ else }}Sua cooperativa{{ end }} foi ativada no [NOME_DO_SISTEMA], e você foi definido(a) como <strong>usuário master</strong>, responsável por administrar o acesso dela.</p>
+            <p style="margin:0 0 24px 0; font-size:16px; line-height:1.6;">Clique no botão abaixo para criar sua senha e começar a usar o sistema.</p>
+          </td>
+        </tr>
+
+        <tr>
+          <td align="center" style="padding:0 28px 28px 28px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td align="center" bgcolor="#f6aa42" style="background-color:#f6aa42; border-radius:6px; mso-padding-alt:14px 28px;">
+                  <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block; padding:14px 28px; font-family:Arial, Helvetica, sans-serif; font-size:16px; font-weight:bold; line-height:1.2; color:#0b2f35; text-decoration:none;">Criar minha senha</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- VALIDADE: se mudar o "Email OTP Expiration" no Supabase, mude também o prazo escrito aqui -->
+        <tr>
+          <td style="padding:0 28px 24px 28px; font-family:Arial, Helvetica, sans-serif; color:#1f2d30;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td bgcolor="#fdf3e3" style="background-color:#fdf3e3; padding:14px 16px; border-radius:6px; font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:1.5; color:#1f2d30;"><strong>Este link vale por 1 hora</strong> e só pode ser usado uma vez. Se ele vencer, peça ao gestor do sistema para reenviar o convite.</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:0 28px 28px 28px; font-family:Arial, Helvetica, sans-serif; font-size:13px; line-height:1.5; color:#5a6769;">
+            O botão não funcionou? Copie este endereço e cole no navegador:<br>
+            <a href="{{ .ConfirmationURL }}" target="_blank" style="color:#134f58; word-break:break-all;">{{ .ConfirmationURL }}</a>
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:20px 28px; border-top:1px solid #e3e1dd; font-family:Arial, Helvetica, sans-serif; font-size:12px; line-height:1.5; color:#5a6769;">
+            Você recebeu este e-mail porque foi indicado(a) para administrar uma cooperativa no [NOME_DO_SISTEMA]. Se não reconhece o convite, ignore a mensagem: nenhum acesso será criado sem a sua senha.<br><br>
+            Dúvidas? Fale com [EMAIL_DE_SUPORTE].
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>
