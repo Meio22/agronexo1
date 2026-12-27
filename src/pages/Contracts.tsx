@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Edit, Trash2, Eye, Download, FileText, Package, Filter, CheckCircle2 } from 'lucide-react';
+import { Plus, Sparkles, Edit, Trash2, Eye, Download, FileText, Package, Filter, CheckCircle2 } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { KpiCard } from '@/components/ui/KpiCard';
@@ -14,9 +14,12 @@ import { EntregasMes } from '@/components/contracts/EntregasMes';
 import { SaldoLivre } from '@/components/contracts/SaldoLivre';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { VendaFormDialog } from '@/components/contracts/VendaFormDialog';
+import { LerDocumentoDialog, type VendaLida } from '@/components/contracts/LerDocumentoDialog';
+import { Oportunidades } from '@/components/contracts/Oportunidades';
+import { deleteContractFile, uploadContractFile } from '@/utils/contractFileUpload';
 import { useCadastrosVenda } from '@/hooks/useVendas';
 import { fetchAll } from '@/lib/fetchAll';
-import { ETAPAS, canalDe, dataBR, emAndamento, firmada, situacao, vendaDaChamada, type FormVenda, type ItemBanco, type Venda } from '@/lib/vendas';
+import { ETAPAS, canalDe, dataBR, emAndamento, firmada, situacao, vendaDaChamada, type ItemBanco, type Venda } from '@/lib/vendas';
 
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -32,7 +35,8 @@ const Contracts = () => {
   const { organizationId, loading: orgLoading } = useOrganizationQuery();
   const [formAberto, setFormAberto] = useState(false);
   const [editando, setEditando] = useState<{ venda: Venda; itens: ItemBanco[] } | null>(null);
-  const [inicial, setInicial] = useState<{ form: FormVenda; aviso?: string } | null>(null);
+  const [inicial, setInicial] = useState<VendaLida | null>(null);
+  const [lendo, setLendo] = useState(false);
   const [aba, setAba] = useState('vendas');
   const [etapa, setEtapa] = useState<string | null>(null);
   const location = useLocation();
@@ -185,6 +189,22 @@ const Contracts = () => {
     }
   };
 
+  const abrirPreenchida = (v: VendaLida) => { setEditando(null); setInicial(v); setFormAberto(true); };
+  const aoSalvar = async (id: string) => {
+    setFormAberto(false);
+    toast({ title: 'Venda salva' });
+    if (editando) return;
+    if (inicial?.arquivo) {
+      try {
+        const caminho = await uploadContractFile(inicial.arquivo, id);
+        const { data, error } = await supabase.from('contracts').update({ contract_file_path: caminho }).eq('id', id).select('id');
+        if (error || !data.length) { await deleteContractFile(caminho).catch(() => undefined); throw new Error(); }
+        await queryClient.invalidateQueries({ queryKey: ['contracts'] });
+      } catch { toast({ title: 'A venda foi salva, mas o arquivo não foi anexado', description: 'Anexe de novo na página da venda.', variant: 'destructive' }); }
+    }
+    navigate(`/contracts/${id}`);
+  };
+
   const handleManageProducts = (contract: Contract) => {
     setSelectedContractForProducts(contract);
     setIsProductsModalOpen(true);
@@ -226,6 +246,10 @@ const Contracts = () => {
           </Select>
           </>}
           <ContractMembersExportDialog contracts={firmadas} />
+          <Button variant="outline" onClick={() => setLendo(true)}>
+            <Sparkles className="mr-2 h-4 w-4" />
+            Ler documento com IA
+          </Button>
           <Button onClick={() => { setInicial(null); setEditando(null); setFormAberto(true); }}>
             <Plus className="mr-2 h-4 w-4" />
             Nova venda
@@ -238,9 +262,11 @@ const Contracts = () => {
           <TabsTrigger value="vendas">Vendas</TabsTrigger>
           <TabsTrigger value="entregas">Entregas do mês</TabsTrigger>
           <TabsTrigger value="saldo">Saldo livre</TabsTrigger>
+          <TabsTrigger value="oportunidades">Oportunidades</TabsTrigger>
         </TabsList>
         <TabsContent value="entregas">{organizationId && <EntregasMes organizationId={organizationId} />}</TabsContent>
         <TabsContent value="saldo">{organizationId && <SaldoLivre organizationId={organizationId} />}</TabsContent>
+        <TabsContent value="oportunidades">{organizationId && <Oportunidades organizationId={organizationId} onCotar={(form) => abrirPreenchida({ form })} />}</TabsContent>
         <TabsContent value="vendas" className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {ETAPAS.map((e) => {
@@ -435,7 +461,10 @@ const Contracts = () => {
 
         {organizationId && (
           <VendaFormDialog open={formAberto} onOpenChange={setFormAberto} organizationId={organizationId} venda={editando} inicial={inicial}
-            onSaved={(id) => { setFormAberto(false); toast({ title: 'Venda salva' }); if (!editando) navigate(`/contracts/${id}`); }} />
+            onSaved={(id) => void aoSalvar(id)} />
+        )}
+        {organizationId && (
+          <LerDocumentoDialog open={lendo} onOpenChange={setLendo} organizationId={organizationId} onPronto={(v) => { setLendo(false); abrirPreenchida(v); }} />
         )}
 
         {/* Modal de Produtos do Contrato */}

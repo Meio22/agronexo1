@@ -87,3 +87,16 @@ export function useMudarVenda(venda: Venda) {
     onSettled: atualizar,
   });
 }
+
+/** Produto que apareceu no documento e ainda não está no cadastro. */
+export function useCadastrarProduto(org: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { name: string; unit: string; price: number }) => {
+      const { data, error } = await supabase.from('products').insert({ organization_id: org, name: p.name, unit: p.unit, price_per_unit: p.price }).select('name, unit').single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['vendas-cadastros'] }),
+  });
+}

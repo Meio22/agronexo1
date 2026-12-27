@@ -18,6 +18,7 @@ const GROUP_BY_PATH: Record<string, (typeof NAV_GROUP_ORDER)[number]> = {
   '/documentos-cooperativa': 'Cooperativa',
   '/notifications': 'Cooperativa',
   '/app-cooperado': 'Gerencial',
+  '/automacoes': 'Gerencial',
   '/settings': 'Gerencial',
 };
 

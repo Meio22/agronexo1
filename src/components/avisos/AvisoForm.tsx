@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Send } from 'lucide-react';
+import { Send, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useDestinatarios, useEnviarAviso, useOpcoesGrupo, useWhatsAppLigado } from '@/hooks/useAvisos';
 import { GRUPOS, LINKS_APP, alcance, avisoVazio, cooperados, erroDoAviso, nomeGrupo, precisaEscolher, type RascunhoAviso, type TipoGrupo } from '@/lib/avisos';
+import { chamarFuncao } from '@/lib/ia';
 import { normalizeProductName } from '@/utils/productKey';
 
 const campoSelect = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
@@ -20,6 +21,8 @@ export function AvisoForm({ org, inicial, aoEnviar }: { org: string; inicial: Pa
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [revisando, setRevisando] = useState(false);
+  const [antes, setAntes] = useState<string | null>(null);
   const { data: opcoes = {} } = useOpcoesGrupo(org);
   const destinatarios = useDestinatarios(org, a);
   const { data: whats, isPending: vendoWhats } = useWhatsAppLigado(org);
@@ -41,6 +44,13 @@ export function AvisoForm({ org, inicial, aoEnviar }: { org: string; inicial: Pa
       await reler();
       aoEnviar(res.campaign.id, res.whatsapp ?? 0);
     } catch (x) { setErro((x as Error).message); } finally { setEnviando(false); }
+  };
+  const revisar = async () => {
+    setErro(''); setRevisando(true);
+    try {
+      const r = await chamarFuncao<{ texto: string }>('ia', { action: 'revisar_aviso', organization_id: org, titulo: a.titulo, texto: a.texto });
+      setAntes(a.texto); mudar({ texto: r.texto });
+    } catch (x) { setErro((x as Error).message); } finally { setRevisando(false); }
   };
   const q = normalizeProductName(busca);
   return (
@@ -75,7 +85,7 @@ export function AvisoForm({ org, inicial, aoEnviar }: { org: string; inicial: Pa
               </div>
             </fieldset>
           )}
-          <div className="space-y-2"><Label htmlFor="av-texto">Mensagem</Label><Textarea id="av-texto" rows={5} maxLength={MAX} value={a.texto} onChange={(e) => mudar({ texto: e.target.value })} /><p className="text-right text-xs text-muted-foreground">{a.texto.length} de {MAX}</p></div>
+          <div className="space-y-2"><Label htmlFor="av-texto">Mensagem</Label><Textarea id="av-texto" rows={5} maxLength={MAX} value={a.texto} readOnly={revisando} onChange={(e) => { setAntes(null); mudar({ texto: e.target.value }); }} /><div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" disabled={revisando || a.texto.trim().length < 10} onClick={() => void revisar()}><Sparkles className="mr-2 h-4 w-4" />{revisando ? 'Revisando...' : 'Revisar com IA'}</Button>{antes !== null && <Button type="button" variant="ghost" size="sm" onClick={() => { mudar({ texto: antes }); setAntes(null); }}>Voltar ao meu texto</Button>}<p className="ml-auto text-xs text-muted-foreground">{a.texto.length} de {MAX}</p></div></div>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Canais</legend>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={a.app} onCheckedChange={(v) => mudar({ app: !!v })} />App do cooperado</label>
@@ -88,7 +98,7 @@ export function AvisoForm({ org, inicial, aoEnviar }: { org: string; inicial: Pa
             )}
           </p>
           {erro && <p role="alert" className="rounded-md bg-red-100 p-3 text-sm text-red-800">{erro}</p>}
-          <Button type="submit" disabled={enviando}><Send className="mr-2 h-4 w-4" />{enviando ? 'Enviando...' : 'Enviar aviso'}</Button>
+          <Button type="submit" disabled={enviando || revisando}><Send className="mr-2 h-4 w-4" />{enviando ? 'Enviando...' : 'Enviar aviso'}</Button>
         </form>
       </CardContent>
     </Card>

@@ -35,6 +35,7 @@ export const AVAILABLE_PAGES: PermissionPage[] = [
   { route: '/pnae-cooperativa', name: 'Radar PNAE' },
   { route: '/documentos-cooperativa', name: 'Documentos da Cooperativa' },
   { route: '/notifications', name: 'Notificações' },
+  { route: '/automacoes', name: 'Automações' },
   { route: '/stores', name: 'Lojas' },
   { route: '/app-cooperado', name: 'App do Cooperado' },
   { route: '/monitoring', name: 'Monitoramento' },

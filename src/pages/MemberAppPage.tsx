@@ -1,7 +1,8 @@
 import React from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Smartphone, BarChart3, Settings as SettingsIcon } from 'lucide-react';
+import { Smartphone, BarChart3, LayoutGrid, Settings as SettingsIcon } from 'lucide-react';
 import MemberAppMonitoring from '@/pages/MemberAppMonitoring';
+import AppFuncoesTab from '@/components/settings/AppFuncoesTab';
 import AppCooperadoSettingsTab from '@/components/settings/AppCooperadoSettingsTab';
 
 const MemberAppPage = () => {
@@ -24,7 +25,14 @@ const MemberAppPage = () => {
           <TabsTrigger value="configuracoes" className="flex items-center gap-1.5">
             <SettingsIcon className="h-4 w-4" /> Configurações do App
           </TabsTrigger>
+          <TabsTrigger value="funcoes" className="flex items-center gap-1.5">
+            <LayoutGrid className="h-4 w-4" /> Funções
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="funcoes">
+          <AppFuncoesTab />
+        </TabsContent>
 
         <TabsContent value="monitoramento">
           <MemberAppMonitoring />

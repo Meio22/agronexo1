@@ -24,6 +24,7 @@ import Stores from "./pages/Stores";
 import Settings from "./pages/Settings";
 import SystemMonitoring from "./pages/SystemMonitoring";
 import MemberAppPage from "./pages/MemberAppPage";
+import Automacoes from "./pages/Automacoes";
 import ProductionCalendar from "./pages/ProductionCalendar";
 import ProductionPlanning from "./pages/ProductionPlanning";
 
@@ -325,6 +326,7 @@ const App = () => (
                 </ProtectedRoute>
               }
             />
+            <Route path="/automacoes" element={<ProtectedRoute><Automacoes /></ProtectedRoute>} />
             <Route
               path="/notifications"
               element={

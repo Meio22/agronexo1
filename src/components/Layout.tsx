@@ -9,7 +9,7 @@ import { urgentes } from '@/lib/alertas';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { OrganizationSwitcher } from '@/components/OrganizationSwitcher';
 import { WeatherWidget } from '@/components/WeatherWidget';
-import { Users, Wheat, FileText, Truck, DollarSign, Store, Settings, LogOut, Shield, Activity, Package, Building2, Calendar, CalendarRange, BookOpen, MessageSquare, Landmark, ShoppingBag, FileCheck, ShoppingCart, Bell, Smartphone, Receipt, Radar } from 'lucide-react';
+import { Users, Zap, Wheat, FileText, Truck, DollarSign, Store, Settings, LogOut, Shield, Activity, Package, Building2, Calendar, CalendarRange, BookOpen, MessageSquare, Landmark, ShoppingBag, FileCheck, ShoppingCart, Bell, Smartphone, Receipt, Radar } from 'lucide-react';
 
 
 import { Link, useLocation } from 'react-router-dom';
@@ -98,6 +98,10 @@ const Layout = ({
     icon: Smartphone,
     label: 'App do Cooperado',
     path: '/app-cooperado'
+  }, {
+    icon: Zap,
+    label: 'Automações',
+    path: '/automacoes'
   }, {
     icon: Bell,
     label: 'Notificações',

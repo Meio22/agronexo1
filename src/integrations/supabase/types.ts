@@ -1533,6 +1533,105 @@ export type Database = {
           },
         ]
       }
+      ai_opportunities: {
+        Row: {
+          created_at: string
+          items: Json
+          months: number
+          organization_id: string
+          region: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          items: Json
+          months: number
+          organization_id: string
+          region?: string | null
+        }
+        Update: {
+          created_at?: string
+          items?: Json
+          months?: number
+          organization_id?: string
+          region?: string | null
+        }
+        Relationships: []
+      }
+      automation_runs: {
+        Row: {
+          audience_label: string | null
+          campaign_id: string | null
+          created_at: string
+          error: string | null
+          id: string
+          key: string
+          message: string | null
+          organization_id: string
+          people: number
+          refs: string[]
+          slot: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          audience_label?: string | null
+          campaign_id?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          key: string
+          message?: string | null
+          organization_id: string
+          people?: number
+          refs?: string[]
+          slot: string
+          status?: string
+        }
+        Update: {
+          audience_label?: string | null
+          campaign_id?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          key?: string
+          message?: string | null
+          organization_id?: string
+          people?: number
+          refs?: string[]
+          slot?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      automations: {
+        Row: {
+          emails: string[]
+          enabled: boolean
+          enabled_at: string | null
+          key: string
+          min_fit: number
+          organization_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          emails?: string[]
+          enabled?: boolean
+          enabled_at?: string | null
+          key: string
+          min_fit?: number
+          organization_id: string
+        }
+        Update: {
+          emails?: string[]
+          enabled?: boolean
+          enabled_at?: string | null
+          key?: string
+          min_fit?: number
+          organization_id?: string
+        }
+        Relationships: []
+      }
       cooperative_document_versions: {
         Row: {
           document_id: string
@@ -4474,6 +4573,7 @@ export type Database = {
         Row: {
           address: string | null
           app_display_name: string | null
+          app_features: Json
           app_primary_color: string | null
           app_welcome_message: string | null
           bank_account: string | null
@@ -4505,6 +4605,7 @@ export type Database = {
         Insert: {
           address?: string | null
           app_display_name?: string | null
+          app_features?: Json
           app_primary_color?: string | null
           app_welcome_message?: string | null
           bank_account?: string | null
@@ -4535,6 +4636,7 @@ export type Database = {
         Update: {
           address?: string | null
           app_display_name?: string | null
+          app_features?: Json
           app_primary_color?: string | null
           app_welcome_message?: string | null
           bank_account?: string | null
@@ -8100,6 +8202,8 @@ export type Database = {
       }
       cota_quitar_com_entrada: { Args: { _inflow_id: string }; Returns: undefined }
       desfazer_cota: { Args: { _quota_payment_id: string }; Returns: undefined }
+      automacao_configurar: { Args: { _emails: string[]; _enabled: boolean; _key: string; _min_fit: number; _org: string }; Returns: undefined }
+      automacoes_painel: { Args: { _org: string }; Returns: Json }
       alertas_da_cooperativa: { Args: { _org: string }; Returns: Json }
       aviso_destinatarios: { Args: { _ids?: string[] | null; _org: string; _tipo: string; _valor?: string | null }; Returns: Json }
       aviso_opcoes: { Args: { _org: string }; Returns: Json }

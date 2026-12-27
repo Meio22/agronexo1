@@ -426,13 +426,13 @@ function Section({ title, items }: { title: string; items?: any[] }) {
 
 function Perfil({ org }: { org: string }) {
   const [p, setP] = useState<any>(null);
-  const [f, setF] = useState({ ufs: '', municipios: '', certificacoes: '', documentos: '', capacidade_entrega: '', beneficiamento: false, monitor_ativo: true, termos_busca: '' });
+  const [f, setF] = useState({ ufs: '', municipios: '', certificacoes: '', documentos: '', capacidade_entrega: '', beneficiamento: false, monitor_ativo: false, termos_busca: '' });
   useEffect(() => {
     db.from('radar_perfil').select('*').eq('organization_id', org).maybeSingle().then(async ({ data }: any) => {
       let d = data;
       if (!d) {
         const { data: o } = await supabase.from('organizations').select('state, city').eq('id', org).maybeSingle();
-        d = { ufs: o?.state ? [o.state] : [], municipios: o?.city ? [o.city] : [], certificacoes: [], documentos: [], termos_busca: ['agricultura familiar', 'pnae', 'alimentação escolar', 'gêneros alimentícios'], beneficiamento: false, monitor_ativo: true };
+        d = { ufs: o?.state ? [o.state] : [], municipios: o?.city ? [o.city] : [], certificacoes: [], documentos: [], termos_busca: ['agricultura familiar', 'pnae', 'alimentação escolar', 'gêneros alimentícios'], beneficiamento: false, monitor_ativo: false };
       }
       setP(data);
       setF({ ufs: (d.ufs ?? []).join(', '), municipios: (d.municipios ?? []).join(', '), certificacoes: (d.certificacoes ?? []).join(', '), documentos: (d.documentos ?? []).join(', '), capacidade_entrega: d.capacidade_entrega ?? '', beneficiamento: !!d.beneficiamento, monitor_ativo: d.monitor_ativo !== false, termos_busca: (d.termos_busca ?? []).join(', ') });
@@ -454,7 +454,7 @@ function Perfil({ org }: { org: string }) {
         <div><Label>Capacidade de entrega / logística</Label><Textarea rows={2} value={f.capacidade_entrega} onChange={(e) => setF({ ...f, capacidade_entrega: e.target.value })} placeholder="Ex.: 2 caminhões, entregas semanais até 150 km" /></div>
         <div><Label>Termos de busca</Label><Textarea rows={2} value={f.termos_busca} onChange={(e) => setF({ ...f, termos_busca: e.target.value })} /></div>
         <div className="flex items-center gap-2"><Switch checked={f.beneficiamento} onCheckedChange={(v) => setF({ ...f, beneficiamento: v })} /><Label>Faz beneficiamento</Label></div>
-        <div className="flex items-center gap-2"><Switch checked={f.monitor_ativo} onCheckedChange={(v) => setF({ ...f, monitor_ativo: v })} /><Label>Busca automática diária</Label></div>
+        <div className="flex items-center gap-2"><Switch checked={f.monitor_ativo} onCheckedChange={(v) => setF({ ...f, monitor_ativo: v })} /><Label>Busca automática diária (usa créditos de IA)</Label></div>
         <div className="md:col-span-2"><Button onClick={save}><Save className="h-4 w-4 mr-2" />Salvar perfil</Button></div>
       </CardContent>
     </Card>

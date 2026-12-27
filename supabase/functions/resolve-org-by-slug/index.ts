@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
 
     const { data: org, error } = await supabase
       .from("organizations")
-      .select("id, name, slug, logo_url, is_active, app_display_name, app_primary_color, app_welcome_message")
+      .select("id, name, slug, logo_url, is_active, app_display_name, app_primary_color, app_welcome_message, app_features")
       .eq("slug", slug)
       .maybeSingle();
 
@@ -47,6 +47,7 @@ Deno.serve(async (req) => {
         app_display_name: org.app_display_name ?? null,
         app_primary_color: org.app_primary_color ?? null,
         app_welcome_message: org.app_welcome_message ?? null,
+        app_features: org.app_features ?? {},
       }),
       {
         headers: {

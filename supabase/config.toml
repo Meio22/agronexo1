@@ -10,3 +10,8 @@ verify_jwt = false
 [functions.send-push]
 verify_jwt = false
 
+[functions.automacoes]
+verify_jwt = false
+
+[functions.radar-pnae]
+verify_jwt = false

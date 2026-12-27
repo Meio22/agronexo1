@@ -6,10 +6,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
-import { useCadastrosVenda, useSalvarVenda } from '@/hooks/useVendas';
+import { useCadastrarProduto, useCadastrosVenda, useSalvarVenda } from '@/hooks/useVendas';
 import { explicarErroCliente, formatarDocumento } from '@/lib/documento';
 import { CANAIS, ETAPAS, FORMAS, comDivisao, erroDaVenda, firmada, formDaVenda, itemVazio, mesesDoPeriodo, nomeMes, numero, redividir, somaMeses, texto, totalItens, vendaVazia, type FormVenda, type ItemBanco, type ItemForm, type Venda } from '@/lib/vendas';
-import { formatProductLabel, productKey } from '@/utils/productKey';
+import { conferirItem, nomeProduto } from '@/lib/leitura';
+import type { VendaLida } from './LerDocumentoDialog';
+import { formatProductLabel, normalizeUnit, productKey } from '@/utils/productKey';
 
 interface Props {
   open: boolean;
@@ -17,7 +19,7 @@ interface Props {
   organizationId: string;
   /** Venda em edição, com os itens já carregados. Sem ela, é uma venda nova. */
   venda?: { venda: Venda; itens: ItemBanco[] } | null;
-  inicial?: { form: FormVenda; aviso?: string } | null;
+  inicial?: VendaLida | null;
   onSaved: (id: string) => void;
 }
 
@@ -30,7 +32,9 @@ export function VendaFormDialog({ open, onOpenChange, organizationId, venda, ini
   const [erro, setErro] = useState('');
   const { data: cad, isError: cadErro } = useCadastrosVenda(organizationId, open);
   const salvar = useSalvarVenda(organizationId);
+  const cadastrar = useCadastrarProduto(organizationId);
   const antiga = !!venda;
+  const lido = antiga ? undefined : inicial?.conferencia;
 
   useEffect(() => {
     if (!open) return;
@@ -41,7 +45,7 @@ export function VendaFormDialog({ open, onOpenChange, organizationId, venda, ini
   }, [open]);
 
   const mudar = (p: Partial<FormVenda>) => { setErro(''); setForm((f) => comDivisao({ ...f, ...p })); };
-  const mudarItem = (chave: string, p: Partial<ItemForm>) => mudar({ itens: form.itens.map((i) => (i.chave === chave ? { ...i, ...p } : i)) });
+  const mudarItem = (chave: string, p: Partial<ItemForm>) => { setErro(''); setForm((f) => comDivisao({ ...f, itens: f.itens.map((i) => (i.chave === chave ? { ...i, ...p } : i)) })); };
   const meses = mesesDoPeriodo(form.start_date, form.end_date);
   const cotacao = form.forma === 'Cotação';
   const soma = totalItens(form.itens);
@@ -73,6 +77,15 @@ export function VendaFormDialog({ open, onOpenChange, organizationId, venda, ini
         </DialogHeader>
         <form onSubmit={enviar} noValidate className="space-y-6">
           {inicial?.aviso && !antiga && <p className="rounded-md bg-muted p-3 text-sm">{inicial.aviso}</p>}
+          {lido && (
+            <div className="space-y-1 rounded-md bg-muted p-3 text-sm">
+              <p><b>Lido pela IA{lido.escaneado ? ' a partir de um PDF escaneado' : ''}.</b> Confira cada campo com o documento antes de salvar.</p>
+              {lido.contratada && <p>Fornecedor no documento: {lido.contratada}</p>}
+              {lido.cronograma && <p>Cronograma no documento: {lido.cronograma}</p>}
+              {lido.observacoes && <p>A IA observou: {lido.observacoes}</p>}
+            </div>
+          )}
+          {!antiga && inicial?.arquivo && <p className="text-sm text-muted-foreground">Arquivo que será anexado: {inicial.arquivo.name}</p>}
           <fieldset className={grade}>
             <legend className="mb-2 font-semibold">Dados da venda</legend>
             {!antiga && (
@@ -147,6 +160,7 @@ export function VendaFormDialog({ open, onOpenChange, organizationId, venda, ini
               const doCadastro = produtos.find((p) => productKey(p.name, p.unit) === atual);
               const q = numero(i.quantidade), dist = somaMeses(i, meses), falta = q - dist;
               const temMeses = Object.values(i.meses).some(Boolean);
+              const doc = lido?.itens[i.chave], conta = doc && conferirItem(q, numero(i.preco), doc);
               return (
                 <div key={i.chave} className="space-y-3 rounded-lg border p-3" role="group" aria-label={`Item ${n + 1}`}>
                   <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-[2fr_1fr_1fr_1fr_auto]">
@@ -170,6 +184,17 @@ export function VendaFormDialog({ open, onOpenChange, organizationId, venda, ini
                     <p className="pb-2 text-sm"><span className="block text-muted-foreground">Total</span><b className="tabular">{brl(q * numero(i.preco))}</b></p>
                     <Button type="button" variant="ghost" size="icon" aria-label={`Remover item ${n + 1}`} disabled={i.usado > 0} title={i.usado > 0 ? 'Item com entrega não pode ser removido' : 'Remover'} onClick={() => mudar({ itens: form.itens.filter((x) => x !== i) })}><Trash2 className="h-4 w-4" /></Button>
                   </div>
+                  {doc && conta && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                      <span className="text-muted-foreground">No documento: {doc.produto}, {texto(doc.quantidade)} {doc.unidade}{doc.preco > 0 && ` a ${brl(doc.preco)}`}{doc.total > 0 && `, total ${brl(doc.total)}`}</span>
+                      {!conta.confere && <span className="text-destructive">Quantidade × preço não bate com o total da linha.</span>}
+                      {conta.usar !== null && <Button type="button" variant="outline" size="sm" onClick={() => mudarItem(i.chave, { quantidade: texto(conta.usar!) })}>Usar {texto(conta.usar)} {i.unit}</Button>}
+                      {i.product_type && doc.unidade && normalizeUnit(doc.unidade) !== normalizeUnit(i.unit) && <span className="text-destructive">Unidade diferente do cadastro ({i.unit}). Converta quantidade e preço.</span>}
+                      {!i.product_type && <Button type="button" variant="outline" size="sm" disabled={cadastrar.isPending} onClick={() => cadastrar.mutate({ name: nomeProduto(doc.produto), unit: i.unit, price: numero(i.preco) || 0 }, {
+                        onSuccess: (p) => mudarItem(i.chave, { product_type: p.name, unit: p.unit }), onError: () => setErro('Não foi possível cadastrar o produto. Tente de novo.'),
+                      })}>Cadastrar "{nomeProduto(doc.produto)}" ({i.unit})</Button>}
+                    </div>
+                  )}
                   {meses.length > 0 && (
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -4,6 +4,7 @@ import { useMemberAppAuth } from '@/contexts/MemberAppAuthContext';
 import { useAppOrg } from '@/contexts/AppOrgContext';
 import { useAppPath } from '@/hooks/useAppPath';
 import { Button } from '@/components/ui/button';
+import { funcaoDoCaminho, funcaoLigada } from '@/lib/appFuncoes';
 import NotificationBell from '@/components/app/NotificationBell';
 import InstallPWAButton from '@/components/app/InstallPWAButton';
 import AppVersionBadge from '@/components/AppVersionBadge';
@@ -22,7 +23,7 @@ export default function MemberAppLayout({ children, title }: { children: React.R
     { to: appPath('/contratos'), label: 'Contratos', icon: FileText },
     { to: appPath('/planejamento'), label: 'Planejar', icon: CalendarRange },
     { to: appPath('/perfil'), label: 'Perfil', icon: User },
-  ];
+  ].filter((i) => funcaoLigada(org?.app_features, funcaoDoCaminho(i.to)));
 
   const isActive = (to: string, exact?: boolean) =>
     exact ? location.pathname === to : location.pathname === to || location.pathname.startsWith(to + '/');
@@ -85,7 +86,7 @@ export default function MemberAppLayout({ children, title }: { children: React.R
 
       {/* Bottom nav */}
       <nav className="fixed bottom-0 inset-x-0 z-40 bg-card border-t shadow-lg">
-        <div className="max-w-xl mx-auto grid grid-cols-5">
+        <div className="max-w-xl mx-auto grid auto-cols-fr grid-flow-col">
           {navItems.map(({ to, label, icon: Icon, exact }) => {
             const active = isActive(to, exact);
             return (
@@ -102,51 +103,53 @@ export default function MemberAppLayout({ children, title }: { children: React.R
 }
 
 export function AppMoreLinks() {
+  const { org } = useAppOrg();
+  const ligada = (id: string) => funcaoLigada(org?.app_features, id);
   const appPath = useAppPath();
   return (
     <div className="grid gap-3">
-      <Link to={appPath('/cadastro')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
+      {ligada('cadastro') && <Link to={appPath('/cadastro')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
         <UserCog className="h-6 w-6 text-primary" />
         <div>
           <div className="font-medium">Meu Cadastro</div>
           <div className="text-xs text-muted-foreground">Complete e atualize seus dados</div>
         </div>
-      </Link>
-      <Link to={appPath('/carteirinha')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
+      </Link>}
+      {ligada('carteirinha') && <Link to={appPath('/carteirinha')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
         <IdCard className="h-6 w-6 text-primary" />
         <div>
           <div className="font-medium">Carteirinha Virtual</div>
           <div className="text-xs text-muted-foreground">Sua identificação como cooperado</div>
         </div>
-      </Link>
-      <Link to={appPath('/documentos')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
+      </Link>}
+      {ligada('documentos') && <Link to={appPath('/documentos')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
         <FolderOpen className="h-6 w-6 text-primary" />
         <div>
           <div className="font-medium">Meus Documentos</div>
           <div className="text-xs text-muted-foreground">Visualizar e baixar arquivos</div>
         </div>
-      </Link>
-      <Link to={appPath('/compras')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
+      </Link>}
+      {ligada('compras') && <Link to={appPath('/compras')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
         <ShoppingCart className="h-6 w-6 text-primary" />
         <div>
           <div className="font-medium">Compras Coletivas</div>
           <div className="text-xs text-muted-foreground">Aderir a campanhas de compra em grupo</div>
         </div>
-      </Link>
-      <Link to={appPath('/fluxo-caixa')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
+      </Link>}
+      {ligada('fluxo-caixa') && <Link to={appPath('/fluxo-caixa')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
         <PiggyBank className="h-6 w-6 text-primary" />
         <div>
           <div className="font-medium">Meu Fluxo de Caixa</div>
           <div className="text-xs text-muted-foreground">Registre entradas, saídas e veja seu lucro</div>
         </div>
-      </Link>
-      <Link to={appPath('/cota-parte')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
+      </Link>}
+      {ligada('cota-parte') && <Link to={appPath('/cota-parte')} className="flex items-center gap-3 p-4 bg-card rounded-xl border hover:shadow-md transition-shadow">
         <Wallet className="h-6 w-6 text-primary" />
         <div>
           <div className="font-medium">Cota Parte</div>
           <div className="text-xs text-muted-foreground">Acompanhe o valor total e as parcelas pagas</div>
         </div>
-      </Link>
+      </Link>}
 
     </div>
   );

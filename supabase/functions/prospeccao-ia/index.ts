@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { pedirJson } from "../_shared/ia.ts";
 import { checkLimit, logUsage } from "../_shared/usage.ts";
 import { deduplicar, produtosValidos, limitarScore, limitarPotencial, prioridadePorNota } from "./scoring.ts";
 
@@ -28,28 +29,7 @@ async function linkfyWeb(query: string): Promise<string> {
   } catch { return ""; }
 }
 
-async function deepseek(prompt: string) {
-  const key = Deno.env.get("DEEPSEEK_API_KEY");
-  if (!key) throw new Error("Chave da DeepSeek não configurada");
-  if (USO) { const bloq = await checkLimit(USO.sb, USO.org, "deepseek"); if (bloq) throw new Error(bloq); }
-  const r = await fetch("https://api.deepseek.com/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: "deepseek-chat",
-      temperature: 0.3,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: "Você é um analista comercial de uma cooperativa da agricultura familiar no Brasil. Responda somente JSON válido." },
-        { role: "user", content: prompt },
-      ],
-    }),
-  });
-  if (!r.ok) { const t = await r.text(); if (USO) await logUsage(USO.sb, USO.org, "deepseek", "triagem", 1, false, t); throw new Error(`DeepSeek [${r.status}]: ${t}`); }
-  const d = await r.json();
-  if (USO) await logUsage(USO.sb, USO.org, "deepseek", "triagem", 1, true);
-  return JSON.parse(d.choices?.[0]?.message?.content || "{}");
-}
+const deepseek = (pedido: string) => pedirJson({ ...USO!, acao: "triagem", pedido, sistema: "Você é um analista comercial de uma cooperativa da agricultura familiar no Brasil. Responda somente JSON válido.", maxTokens: 8000 });
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

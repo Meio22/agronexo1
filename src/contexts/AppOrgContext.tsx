@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import type { FuncoesApp } from '@/lib/appFuncoes';
 import { getSlugFromLocation } from "@/lib/appUrl";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
@@ -13,6 +14,7 @@ export interface AppOrg {
   app_display_name?: string | null;
   app_primary_color?: string | null;
   app_welcome_message?: string | null;
+  app_features?: FuncoesApp;
 }
 
 interface Ctx {
