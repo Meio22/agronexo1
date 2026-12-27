@@ -10,6 +10,9 @@ import { Progress } from '@/components/ui/progress';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { EntregasMes } from '@/components/contracts/EntregasMes';
+import { SaldoLivre } from '@/components/contracts/SaldoLivre';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { VendaFormDialog } from '@/components/contracts/VendaFormDialog';
 import { useCadastrosVenda } from '@/hooks/useVendas';
 import { fetchAll } from '@/lib/fetchAll';
@@ -30,6 +33,7 @@ const Contracts = () => {
   const [formAberto, setFormAberto] = useState(false);
   const [editando, setEditando] = useState<{ venda: Venda; itens: ItemBanco[] } | null>(null);
   const [inicial, setInicial] = useState<{ form: FormVenda; aviso?: string } | null>(null);
+  const [aba, setAba] = useState('vendas');
   const [etapa, setEtapa] = useState<string | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -196,6 +200,7 @@ const Contracts = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {aba === 'vendas' && <>
           <Select value={filterType} onValueChange={setFilterType}>
             <SelectTrigger className="w-40">
               <SelectValue placeholder="Filtrar canal" />
@@ -219,6 +224,7 @@ const Contracts = () => {
               <SelectItem value="cancelled">Inativos e não fechados</SelectItem>
             </SelectContent>
           </Select>
+          </>}
           <ContractMembersExportDialog contracts={firmadas} />
           <Button onClick={() => { setInicial(null); setEditando(null); setFormAberto(true); }}>
             <Plus className="mr-2 h-4 w-4" />
@@ -227,6 +233,15 @@ const Contracts = () => {
         </div>
       </div>
 
+      <Tabs value={aba} onValueChange={setAba} className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="vendas">Vendas</TabsTrigger>
+          <TabsTrigger value="entregas">Entregas do mês</TabsTrigger>
+          <TabsTrigger value="saldo">Saldo livre</TabsTrigger>
+        </TabsList>
+        <TabsContent value="entregas">{organizationId && <EntregasMes organizationId={organizationId} />}</TabsContent>
+        <TabsContent value="saldo">{organizationId && <SaldoLivre organizationId={organizationId} />}</TabsContent>
+        <TabsContent value="vendas" className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {ETAPAS.map((e) => {
           const vs = contracts.filter((c) => c.etapa === e.id && emAndamento(c));
@@ -415,6 +430,8 @@ const Contracts = () => {
 
       {/* Só o que foi firmado entra nos totais de contratos */}
       <ContractsDashboard contracts={firmadas as Contract[]} contractProducts={contractProducts.filter((p) => idsFirmados.has(p.contract_id))} />
+        </TabsContent>
+      </Tabs>
 
         {organizationId && (
           <VendaFormDialog open={formAberto} onOpenChange={setFormAberto} organizationId={organizationId} venda={editando} inicial={inicial}

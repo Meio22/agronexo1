@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, X, Users } from 'lucide-react';
+import { Plus, Edit, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { Contract, ContractProduct } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { useOrganizationId } from '@/hooks/useOrganizationId';
-import ContractProductMembersModal from './ContractProductMembersModal';
 import { productKey, formatProductLabel } from '@/utils/productKey';
 interface Product {
   id: string;
@@ -47,8 +46,6 @@ const ContractProductsModal = ({
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ContractProduct | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedProductForMembers, setSelectedProductForMembers] = useState<ContractProduct | null>(null);
-  const [showMembersModal, setShowMembersModal] = useState(false);
   const [productForm, setProductForm] = useState({
     product_type: '',
     quantity: '',
@@ -417,17 +414,6 @@ const ContractProductsModal = ({
                     <TableCell>{product.notes || '-'}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end space-x-2">
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          onClick={() => {
-                            setSelectedProductForMembers(product);
-                            setShowMembersModal(true);
-                          }}
-                          title="Gerenciar Produtores"
-                        >
-                          <Users className="h-4 w-4" />
-                        </Button>
                         <Button variant="outline" size="sm" onClick={() => handleEdit(product)}>
                           <Edit className="h-4 w-4" />
                         </Button>
@@ -448,18 +434,6 @@ const ContractProductsModal = ({
         </div>
       </DialogContent>
 
-      {/* Members Modal */}
-      {selectedProductForMembers && (
-        <ContractProductMembersModal
-          isOpen={showMembersModal}
-          onClose={() => {
-            setShowMembersModal(false);
-            setSelectedProductForMembers(null);
-          }}
-          contractProductId={selectedProductForMembers.id}
-          productName={selectedProductForMembers.product_type}
-        />
-      )}
     </Dialog>;
 };
 export default ContractProductsModal;

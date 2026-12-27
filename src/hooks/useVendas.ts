@@ -26,7 +26,7 @@ export function useItensVenda(id: string | null | undefined) {
     queryKey: ['venda-itens', id],
     enabled: !!id,
     queryFn: async () => {
-      const { data, error } = await supabase.from('contract_products').select('*, contract_product_months(mes, quantity)').eq('contract_id', id!).order('created_at').order('id');
+      const { data, error } = await supabase.from('contract_products').select('*, contract_product_months(mes, quantity), contract_product_members(member_id, contract_product_member_months(mes, quantity))').eq('contract_id', id!).order('created_at').order('id');
       if (error) throw error;
       return data as unknown as ItemBanco[];
     },
@@ -59,7 +59,7 @@ export function useCobertura(venda: Venda | null, itens: ItemBanco[] | undefined
 
 const useAtualizar = () => {
   const qc = useQueryClient();
-  return () => Promise.all(['contracts', 'contract-products-all', 'venda', 'venda-itens', 'venda-cobertura', 'vendas-cadastros', 'vendas-clientes'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  return () => Promise.all(['contracts', 'contract-products-all', 'venda', 'venda-itens', 'venda-cobertura', 'vendas-cadastros', 'vendas-clientes', 'alocacao'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 };
 
 export function useSalvarVenda(org: string) {

@@ -16,9 +16,9 @@ import { cn } from '@/lib/utils';
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
-interface Props { venda: Venda; onChanged: () => void; onProdutores: () => void }
+interface Props { venda: Venda; onChanged: () => void }
 
-export function VendaEtapas({ venda: v, onChanged, onProdutores }: Props) {
+export function VendaEtapas({ venda: v, onChanged }: Props) {
   const { toast } = useToast();
   const { data: itens, isError } = useItensVenda(v.id);
   const { data: cob, isError: cobErro } = useCobertura(v, itens);
@@ -32,6 +32,11 @@ export function VendaEtapas({ venda: v, onChanged, onProdutores }: Props) {
   const cotacao = v.forma === 'Cotação';
   const etapa = ETAPAS.findIndex((e) => e.id === v.etapa);
   const semPreco = (itens ?? []).filter((i) => !(Number(i.value_per_unit) > 0)).map((i) => i.product_type);
+  const semProdutor = (itens ?? []).filter((i) => {
+    const alocado = new Map<string, number>();
+    for (const m of i.contract_product_members ?? []) for (const x of m.contract_product_member_months) alocado.set(x.mes, (alocado.get(x.mes) ?? 0) + Number(x.quantity));
+    return i.contract_product_months.length ? i.contract_product_months.some((m) => (alocado.get(m.mes) ?? 0) < Number(m.quantity) - 0.005) : !i.contract_product_members?.length;
+  }).map((i) => i.product_type);
   const docNome = v.forma === 'Contrato' ? 'contrato' : 'ordem de serviço';
   const ocupado = mudar.isPending || enviando || !itens;
 
@@ -124,8 +129,8 @@ export function VendaEtapas({ venda: v, onChanged, onProdutores }: Props) {
         </Card>
       ) : v.etapa === 'contrato' ? (
         <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6 text-sm">
-          <p className="max-w-2xl"><b>Próximo passo: indicar os produtores</b> de cada item. Quando estiver tudo certo, inicie a execução.</p>
-          <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={ocupado} onClick={onProdutores}>Indicar produtores</Button><Button disabled={ocupado} onClick={() => avancar({ etapa: 'alocado' }, 'Venda em execução')}>Iniciar execução</Button></div>
+          <p className="max-w-2xl"><b>Próximo passo: indicar os produtores</b> de cada item, no quadro abaixo. Quando estiver tudo certo, inicie a execução.</p>
+          <Button disabled={ocupado} onClick={() => (!semProdutor.length || confirm(`Ainda falta produtor para ${semProdutor.join(', ')}. Iniciar a execução mesmo assim?`)) && avancar({ etapa: 'alocado' }, 'Venda em execução')}>Iniciar execução</Button>
         </CardContent></Card>
       ) : null)}
 

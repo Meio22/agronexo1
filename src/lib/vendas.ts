@@ -106,7 +106,9 @@ export const redividir = (i: ItemForm, f: Pick<FormVenda, 'start_date' | 'end_da
 /** Refaz as divisões automáticas depois de mudar total, período ou férias. */
 export const comDivisao = (f: FormVenda): FormVenda => ({ ...f, itens: f.itens.map((i) => (i.auto ? redividir(i, f) : i)) });
 
-export type ItemBanco = Tables<'contract_products'> & { contract_product_months: { mes: string; quantity: number }[] };
+export type ItemBanco = Tables<'contract_products'> & { contract_product_months: { mes: string; quantity: number }[];
+  contract_product_members?: { member_id: string; contract_product_member_months: { mes: string; quantity: number }[] }[];
+};
 
 export function formDaVenda(v: Venda, itens: ItemBanco[]): FormVenda {
   const lista = itens.map((i) => itemVazio({

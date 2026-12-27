@@ -123,11 +123,13 @@ Deno.serve(async (req) => {
 
     // ------ CONTRACTS ------
     if (path === "contracts" && method === "GET") {
-      const { data: links } = await supabase
+      const { data: links, error } = await supabase
         .from("contract_product_members")
-        .select("id, linked_quantity, contract_product_id, contract_products(id, product_type, quantity, used_quantity, unit, contract_id, contracts(id, contract_number, contract_date, end_date, total_value, status, government_entities(name)))")
+        .select("id, contract_product_member_months(mes, quantity), contract_products!inner(id, product_type, quantity, used_quantity, unit, contracts!inner(id, name, forma, numero, start_date, end_date, is_active, delivered_at, cliente:cliente_id(nome)))")
         .eq("member_id", session.memberId);
-      return json({ contracts: links || [] });
+      if (error) throw error;
+      const visiveis = (links || []).filter((l: any) => l.contract_products.contracts.is_active || l.contract_products.contracts.delivered_at);
+      return json({ contracts: visiveis });
     }
 
     // ------ PLAN ------

@@ -14,19 +14,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
-import { Contract, ContractProduct, MemberProduction, Member } from '@/types';
+import { ContractProduct, MemberProduction, Member } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ClientStockReadOnly from '@/components/contracts/ClientStockReadOnly';
 import ContractClientAppTab from '@/components/contracts/ContractClientAppTab';
 import ContractDeliveriesTab from '@/components/contracts/ContractDeliveriesTab';
-import ContractProductsModal from '@/components/ContractProductsModal';
+import { AlocacaoProdutores } from '@/components/contracts/AlocacaoProdutores';
 import { ContractFileUpload } from '@/components/ContractFileUpload';
 import { VendaEtapas } from '@/components/contracts/VendaEtapas';
 import { VendaFormDialog } from '@/components/contracts/VendaFormDialog';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { useItensVenda } from '@/hooks/useVendas';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { canalDe, dataBR, firmada, situacao, type Venda } from '@/lib/vendas';
 
 interface ProductionLink {
@@ -64,8 +64,6 @@ const ContractDetails = () => {
   const [selectedProduct, setSelectedProduct] = useState<string>('');
   const [linkQuantity, setLinkQuantity] = useState<string>('');
   const [editando, setEditando] = useState(false);
-  const [produtores, setProdutores] = useState(false);
-  const queryClient = useQueryClient();
   const { data: itensVenda } = useItensVenda(id);
   const { data: cliente } = useQuery({
     queryKey: ['venda', 'cliente', contract?.cliente_id],
@@ -407,12 +405,12 @@ const ContractDetails = () => {
         </div>
         </div>
 
-        <VendaEtapas key={contract.etapa + contract.forma} venda={contract} onChanged={() => void fetchContractDetails(true)} onProdutores={() => setProdutores(true)} />
+        <VendaEtapas key={contract.etapa + contract.forma} venda={contract} onChanged={() => void fetchContractDetails(true)} />
+        {firmada(contract) && itensVenda && itensVenda.length > 0 && <AlocacaoProdutores venda={contract} itens={itensVenda} />}
         {organizationId && (
           <VendaFormDialog open={editando} onOpenChange={setEditando} organizationId={organizationId} venda={itensVenda ? { venda: contract, itens: itensVenda } : null}
             onSaved={() => { setEditando(false); toast({ title: 'Venda salva' }); void fetchContractDetails(true); }} />
         )}
-        {produtores && <ContractProductsModal isOpen onClose={() => { setProdutores(false); void queryClient.invalidateQueries({ queryKey: ['venda-itens', id] }); void fetchContractDetails(true); }} contract={contract as Contract} />}
 
         {/* Informações Gerais do Contrato */}
 

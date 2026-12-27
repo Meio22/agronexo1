@@ -1227,7 +1227,7 @@ export type Database = {
           {
             foreignKeyName: "contract_product_members_contract_product_id_fkey"
             columns: ["contract_product_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "contract_products"
             referencedColumns: ["id"]
           },
@@ -1244,6 +1244,39 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      contract_product_member_months: {
+        Row: {
+          contract_product_id: string
+          member_id: string
+          mes: string
+          organization_id: string
+          quantity: number
+        }
+        ComputedFields: never
+        Insert: {
+          contract_product_id: string
+          member_id: string
+          mes: string
+          organization_id: string
+          quantity: number
+        }
+        Update: {
+          contract_product_id?: string
+          member_id?: string
+          mes?: string
+          organization_id?: string
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_product_member_month_contract_product_id_member_i_fkey"
+            columns: ["contract_product_id", "member_id"]
+            isOneToOne: false
+            referencedRelation: "contract_product_members"
+            referencedColumns: ["contract_product_id", "member_id"]
           },
         ]
       }
@@ -7872,6 +7905,10 @@ export type Database = {
       manage_client_inventory: {
         Args: { _action: string; _payload: Json }
         Returns: string
+      }
+      salvar_alocacao: {
+        Args: { _alocacoes: Json; _contract_id: string }
+        Returns: undefined
       }
       salvar_venda: {
         Args: { _dados: Json; _id: string | null; _itens: Json; _organization_id: string }
