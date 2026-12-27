@@ -1,5 +1,6 @@
 // Conferência da planilha de cooperados antes de gravar. Célula vazia nunca apaga o que já existe.
 import type { Member } from '@/types';
+import { cpfValido } from './documento';
 import { normalizeProductName as norm } from '@/utils/productKey';
 import { POSSESSION_LABELS, areaText, dateOnlyBR, possessionKey, possessionLabel, type LandRow } from './memberList';
 import { parseDateBR, parseNumberBR, type ReviewRow, type SheetColumn, type SheetData } from './spreadsheet';
@@ -32,14 +33,7 @@ export interface MemberImport { id: string | null; member: Record<string, string
 
 const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 
-export function isValidCpf(cpf: string): boolean {
-  if (!/^\d{11}$/.test(cpf) || /^(\d)\1+$/.test(cpf)) return false;
-  return [9, 10].every((n) => {
-    let sum = 0;
-    for (let i = 0; i < n; i++) sum += Number(cpf[i]) * (n + 1 - i);
-    return ((sum * 10) % 11) % 10 === Number(cpf[n]);
-  });
-}
+export { cpfValido as isValidCpf };
 const formatCpf = (c: string) => `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}`;
 
 export function reviewMembers(
@@ -59,7 +53,7 @@ export function reviewMembers(
 
     // O Excel come os zeros à esquerda quando o CPF é número
     const cpf = text('cpf') && digits(typeof cells.cpf === 'number' ? String(cells.cpf).padStart(11, '0') : cells.cpf);
-    if (cpf && !isValidCpf(cpf)) return fail(`CPF inválido: ${text('cpf')}.`);
+    if (cpf && !cpfValido(cpf)) return fail(`CPF inválido: ${text('cpf')}.`);
     const reg = text('registration_number');
     if (reg && !/^\d{1,9}$/.test(reg)) return fail(`Matrícula inválida: ${reg}.`);
 

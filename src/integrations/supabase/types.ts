@@ -3503,10 +3503,13 @@ export type Database = {
       }
       nfe_destinatarios: {
         Row: {
+          agencia: string | null
           bairro: string | null
+          banco: string | null
           cep: string | null
           codigo_municipio: string | null
           complemento: string | null
+          conta: string | null
           created_at: string
           documento: string | null
           documento_tipo: string
@@ -3520,16 +3523,21 @@ export type Database = {
           numero: string | null
           observacoes: string | null
           organization_id: string
+          responsavel: string | null
           telefone: string | null
+          tipo: string | null
           uf: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          agencia?: string | null
           bairro?: string | null
+          banco?: string | null
           cep?: string | null
           codigo_municipio?: string | null
           complemento?: string | null
+          conta?: string | null
           created_at?: string
           documento?: string | null
           documento_tipo?: string
@@ -3543,15 +3551,20 @@ export type Database = {
           numero?: string | null
           observacoes?: string | null
           organization_id: string
+          responsavel?: string | null
           telefone?: string | null
+          tipo?: string | null
           uf?: string | null
           updated_at?: string
         }
         Update: {
+          agencia?: string | null
           bairro?: string | null
+          banco?: string | null
           cep?: string | null
           codigo_municipio?: string | null
           complemento?: string | null
+          conta?: string | null
           created_at?: string
           documento?: string | null
           documento_tipo?: string
@@ -3565,7 +3578,9 @@ export type Database = {
           numero?: string | null
           observacoes?: string | null
           organization_id?: string
+          responsavel?: string | null
           telefone?: string | null
+          tipo?: string | null
           uf?: string | null
           updated_at?: string
         }

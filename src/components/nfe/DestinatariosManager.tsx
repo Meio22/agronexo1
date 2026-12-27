@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { useOrganizationId } from '@/hooks/useOrganizationId';
+import { explicarErroCliente, formatarDocumento, normalizarDocumento, tipoDocumento } from '@/lib/documento';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 
@@ -62,7 +63,7 @@ export const DestinatariosManager: React.FC = () => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((r) => r.nome?.toLowerCase().includes(q) || (r.documento || '').includes(q));
+    return rows.filter((r) => r.nome?.toLowerCase().includes(q) || (!!normalizarDocumento(q) && normalizarDocumento(r.documento).includes(normalizarDocumento(q))));
   }, [rows, search]);
 
   const openNew = () => {
@@ -81,6 +82,12 @@ export const DestinatariosManager: React.FC = () => {
       toast({ title: 'Informe o nome', variant: 'destructive' });
       return;
     }
+    const documento = normalizarDocumento(form.documento);
+    const documentoTipo = tipoDocumento(documento);
+    if (documento && !documentoTipo) {
+      toast({ title: 'CPF ou CNPJ inválido', description: 'Confira os números.', variant: 'destructive' });
+      return;
+    }
     setSaving(true);
     const payload: any = { ...form, organization_id: organizationId };
     delete payload.id;
@@ -88,13 +95,14 @@ export const DestinatariosManager: React.FC = () => {
       if (typeof payload[k] === 'string' && payload[k].trim() === '') payload[k] = null;
     });
     payload.nome = form.nome.trim();
-    payload.documento_tipo = form.documento_tipo;
+    payload.documento = documento || null;
+    payload.documento_tipo = documentoTipo ?? form.documento_tipo;
     const res = form.id
       ? await supabase.from('nfe_destinatarios').update(payload).eq('id', form.id)
       : await supabase.from('nfe_destinatarios').insert(payload);
     setSaving(false);
     if (res.error) {
-      toast({ title: 'Erro ao salvar', description: res.error.message, variant: 'destructive' });
+      toast({ title: 'Erro ao salvar', description: explicarErroCliente(res.error), variant: 'destructive' });
       return;
     }
     toast({ title: 'Destinatário salvo' });
@@ -162,7 +170,7 @@ export const DestinatariosManager: React.FC = () => {
                   filtered.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell className="font-medium">{r.nome}</TableCell>
-                      <TableCell>{r.documento || '-'}</TableCell>
+                      <TableCell>{r.documento ? formatarDocumento(r.documento) : '-'}</TableCell>
                       <TableCell>{[r.municipio, r.uf].filter(Boolean).join('/') || '-'}</TableCell>
                       <TableCell>
                         <div className="flex gap-1">

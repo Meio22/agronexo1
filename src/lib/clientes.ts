@@ -39,11 +39,17 @@ export function normalizarTelefone(tel: string | null | undefined): string {
   return d;
 }
 
+/** DDD + 8 últimos dígitos: o WhatsApp às vezes devolve o celular sem o nono dígito. */
+export function chaveTelefone(tel: string | null | undefined): string {
+  const d = normalizarTelefone(tel);
+  return d.length === 11 ? d.slice(0, 2) + d.slice(3) : d;
+}
+
 export function unificarClientes(cadastros: ClienteCadastro[], pedidos: PedidoCliente[]): ClienteUnificado[] {
   const map = new Map<string, ClienteUnificado>();
 
   for (const c of cadastros) {
-    const tel = normalizarTelefone(c.telefone);
+    const tel = chaveTelefone(c.telefone);
     const key = tel ? `tel:${tel}` : `cad:${c.id}`;
     if (map.has(key)) {
       // telefone duplicado entre cadastros: mantém cada cadastro separado
@@ -54,7 +60,7 @@ export function unificarClientes(cadastros: ClienteCadastro[], pedidos: PedidoCl
   }
 
   for (const p of pedidos) {
-    const tel = normalizarTelefone(p.cliente_telefone);
+    const tel = chaveTelefone(p.cliente_telefone);
     const key = tel ? `tel:${tel}` : `ped:${p.id}`;
     let cli = map.get(key);
     if (!cli) {

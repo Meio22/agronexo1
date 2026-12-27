@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { formatarDocumento, normalizarDocumento } from '@/lib/documento';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrganizationId } from '@/hooks/useOrganizationId';
 import { Search } from 'lucide-react';
@@ -51,7 +52,7 @@ export const DestinatarioSearch: React.FC<Props> = ({ onSelect, refreshKey }) =>
     const q = query.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
-      (d) => d.nome.toLowerCase().includes(q) || (d.documento || '').toLowerCase().includes(q)
+      (d) => d.nome.toLowerCase().includes(q) || (!!normalizarDocumento(q) && normalizarDocumento(d.documento).includes(normalizarDocumento(q)))
     );
   }, [list, query]);
 
@@ -79,7 +80,7 @@ export const DestinatarioSearch: React.FC<Props> = ({ onSelect, refreshKey }) =>
                 >
                   <div className="flex flex-col">
                     <span className="font-medium">{d.nome}</span>
-                    <span className="text-xs text-muted-foreground">{d.documento || 'Sem documento'}</span>
+                    <span className="text-xs text-muted-foreground">{d.documento ? formatarDocumento(d.documento) : 'Sem documento'}</span>
                   </div>
                 </CommandItem>
               ))}

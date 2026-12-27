@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useNFeConfig } from '@/hooks/useNFeConfig';
 import { useNFeDocuments } from '@/hooks/useNFeDocuments';
 import { useOrganizationId } from '@/hooks/useOrganizationId';
+import { explicarErroCliente, normalizarDocumento, tipoDocumento } from '@/lib/documento';
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/lib/utils';
 import { suggestNcm } from '@/utils/ncmSuggestions';
@@ -95,12 +96,17 @@ export function NFeForm({ onSuccess, reissueDocument, onDiscardReissue }: NFeFor
       toast({ title: 'Informe o nome do destinatário', variant: 'destructive' });
       return;
     }
+    const doc = normalizarDocumento(destinatario.documento) || null;
+    const docTipo = tipoDocumento(doc);
+    if (doc && !docTipo) {
+      toast({ title: 'CPF ou CNPJ inválido', description: 'Confira os números antes de salvar o destinatário.', variant: 'destructive' });
+      return;
+    }
     setSavingDest(true);
-    const doc = destinatario.documento.replace(/\D/g, '') || null;
     const payload: any = {
       organization_id: organizationId,
       nome: destinatario.nome.trim(),
-      documento_tipo: destinatario.documentoTipo,
+      documento_tipo: docTipo ?? destinatario.documentoTipo,
       documento: doc,
       ie: destinatario.ie || null,
       telefone: destinatario.telefone || null,
@@ -132,7 +138,7 @@ export function NFeForm({ onSuccess, reissueDocument, onDiscardReissue }: NFeFor
     }
     setSavingDest(false);
     if (error) {
-      toast({ title: 'Erro ao salvar destinatário', description: error.message, variant: 'destructive' });
+      toast({ title: 'Erro ao salvar destinatário', description: explicarErroCliente(error), variant: 'destructive' });
       return;
     }
     setDestRefresh((v) => v + 1);
@@ -203,7 +209,7 @@ export function NFeForm({ onSuccess, reissueDocument, onDiscardReissue }: NFeFor
     const doc = reissueDocument;
     const dest = (doc.destinatario as any) || {};
     const end = dest.endereco || {};
-    const docDigits = String(dest.cnpj || dest.cpf || '').replace(/\D/g, '');
+    const docDigits = normalizarDocumento(dest.cnpj || dest.cpf);
     setTipo(((doc.tipo_documento_fiscal as TipoDocumento) || 'nfe'));
     setNaturezaOperacao(doc.natureza_operacao || 'Venda de mercadoria');
     setObservacoes(doc.observacoes_fiscais || '');
@@ -285,7 +291,7 @@ export function NFeForm({ onSuccess, reissueDocument, onDiscardReissue }: NFeFor
     if (!organizationId) return;
     setSavingDraft(true);
     try {
-      const documentoDigits = destinatario.documento.replace(/\D/g, '');
+      const documentoDigits = normalizarDocumento(destinatario.documento);
       const destJson: any = {
         nome: destinatario.nome,
         ...(documentoDigits ? (destinatario.documentoTipo === 'cpf' ? { cpf: documentoDigits } : { cnpj: documentoDigits }) : {}),
@@ -383,7 +389,7 @@ export function NFeForm({ onSuccess, reissueDocument, onDiscardReissue }: NFeFor
       }
     }
 
-    const documentoDigits = destinatario.documento.replace(/\D/g, '');
+    const documentoDigits = normalizarDocumento(destinatario.documento);
     const total = calcularTotal();
 
     const isSequenceValidation = tipo === 'nfe' && Boolean((config as any)?.sequencia_nfe_bloqueada);
