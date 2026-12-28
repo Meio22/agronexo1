@@ -23,7 +23,7 @@
         <tr>
           <td style="padding:32px 28px 8px 28px; font-family:Arial, Helvetica, sans-serif; color:#1f2d30;">
             <h1 style="margin:0 0 16px 0; font-size:22px; line-height:1.3; color:#134f58;">{{ if .Data.name }}Bem-vindo(a), {{ .Data.name }}!{{ else }}Bem-vindo(a)!{{ end }}</h1>
-            <p style="margin:0 0 14px 0; font-size:16px; line-height:1.6;">{{ if .Data.cooperativa_nome }}A cooperativa <strong>{{ .Data.cooperativa_nome }}</strong>{{ else }}Sua cooperativa{{ end }} foi ativada no [NOME_DO_SISTEMA], e você foi definido(a) como <strong>usuário master</strong>, responsável por administrar o acesso dela.</p>
+            {{ if eq (printf "%v" .Data.role) "system_manager" }}<p style="margin:0 0 14px 0; font-size:16px; line-height:1.6;">Você foi convidado(a) para ser <strong>Gestor do Sistema</strong> no [NOME_DO_SISTEMA], responsável por administrar a plataforma e as cooperativas.</p>{{ else }}<p style="margin:0 0 14px 0; font-size:16px; line-height:1.6;">{{ if .Data.cooperativa_nome }}A cooperativa <strong>{{ .Data.cooperativa_nome }}</strong>{{ else }}Sua cooperativa{{ end }} foi ativada no [NOME_DO_SISTEMA], e você foi definido(a) como <strong>usuário master</strong>, responsável por administrar o acesso dela.</p>{{ end }}
             <p style="margin:0 0 24px 0; font-size:16px; line-height:1.6;">Clique no botão abaixo para criar sua senha e começar a usar o sistema.</p>
           </td>
         </tr>
@@ -60,7 +60,7 @@
 
         <tr>
           <td style="padding:20px 28px; border-top:1px solid #e3e1dd; font-family:Arial, Helvetica, sans-serif; font-size:12px; line-height:1.5; color:#5a6769;">
-            Você recebeu este e-mail porque foi indicado(a) para administrar uma cooperativa no [NOME_DO_SISTEMA]. Se não reconhece o convite, ignore a mensagem: nenhum acesso será criado sem a sua senha.<br><br>
+            Você recebeu este e-mail porque foi convidado(a) para administrar {{ if eq (printf "%v" .Data.role) "system_manager" }}a plataforma{{ else }}uma cooperativa{{ end }} no [NOME_DO_SISTEMA]. Se não reconhece o convite, ignore a mensagem: nenhum acesso será criado sem a sua senha.<br><br>
             Dúvidas? Fale com [EMAIL_DE_SUPORTE].
           </td>
         </tr>

@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 
-interface Invite { organization_name: string; name: string; email: string; status: string }
+interface Invite { gestor: boolean; organization_name?: string; name: string; email: string; status: string }
 
-/** Primeiro acesso do usuário master: chega pelo link do convite, cria a senha e entra na cooperativa. */
+/** Primeiro acesso do usuário master ou do gestor: chega pelo link do convite, cria a senha e entra. */
 const DefinirSenha = () => {
   const { user, loading: authLoading } = useAuth();
   // Link vencido ou já usado volta com o erro no endereço
@@ -25,9 +25,10 @@ const DefinirSenha = () => {
 
   const load = async () => {
     setLoadFailed(false);
-    const { data, error } = await supabase.rpc('my_master_invite' as any);
-    if (error) return setLoadFailed(true);
-    setInvite(((data as any[]) || [])[0] ?? null);
+    const [master, gestor] = await Promise.all([supabase.rpc('my_master_invite' as any), supabase.rpc('my_gestor_invite' as any)]);
+    if (master.error || gestor.error) return setLoadFailed(true);
+    const l: Invite[] = [...((gestor.data as any[]) || []).map((i) => ({ ...i, gestor: true })), ...((master.data as any[]) || []).map((i) => ({ ...i, gestor: false }))];
+    setInvite(l.find((i) => i.status === 'enviado') ?? l[0] ?? null);
   };
   useEffect(() => { if (user && !linkError) load(); }, [user?.id, linkError]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -36,8 +37,8 @@ const DefinirSenha = () => {
     if (password.length < 8) return setError('A senha precisa ter pelo menos 8 caracteres.');
     if (password !== confirm) return setError('As senhas não são iguais.');
     setSaving(true); setError('');
-    // O vínculo com a cooperativa é gravado no banco junto com a senha
-    const { error } = await supabase.auth.updateUser({ password });
+    // O vínculo com a cooperativa (ou o papel de gestor) é gravado no banco junto com a senha
+    const { error } = await supabase.auth.updateUser({ password, data: { must_change_password: false } });
     if (error) {
       setSaving(false);
       const code = (error as any).code;
@@ -46,8 +47,8 @@ const DefinirSenha = () => {
         : 'Não foi possível salvar a senha. Tente de novo; se continuar, peça um novo convite.');
       return;
     }
-    // Recarrega para abrir já com a cooperativa vinculada
-    window.location.replace('/');
+    // Recarrega para abrir já com o acesso novo
+    window.location.replace(invite?.gestor ? '/gestor' : '/');
   };
 
   let body: JSX.Element;
@@ -59,12 +60,12 @@ const DefinirSenha = () => {
   );
   else if (authLoading || invite === undefined) body = <p className="flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Conferindo seu convite...</p>;
   else if (!invite) body = <Message title="Nenhum convite encontrado" text="Esta conta não tem convite em aberto. Peça ao gestor do sistema para enviar um novo." />;
-  else if (invite.status !== 'enviado') body = <Message title="Seu acesso já está pronto" text={`Você já criou a senha da ${invite.organization_name}.`} />;
+  else if (invite.status !== 'enviado') body = <Message title="Seu acesso já está pronto" text={invite.gestor ? 'Você já criou sua senha de gestor.' : `Você já criou a senha da ${invite.organization_name}.`} to={invite.gestor ? '/gestor/login' : '/auth'} />;
   else body = (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div>
         <h1 className="text-2xl font-bold">Crie sua senha</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Olá, {invite.name}. Você vai administrar <b className="text-foreground">{invite.organization_name}</b>.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Olá, {invite.name}. {invite.gestor ? <>Você vai ser <b className="text-foreground">Gestor do Sistema</b> no Agronexo.</> : <>Você vai administrar <b className="text-foreground">{invite.organization_name}</b>.</>}</p>
       </div>
       <div><Label htmlFor="email">E-mail de acesso</Label><Input id="email" type="email" autoComplete="username" value={invite.email} readOnly disabled /></div>
       <div><Label htmlFor="password">Nova senha (mínimo 8 caracteres)</Label><Input id="password" type="password" autoComplete="new-password" maxLength={72} value={password} disabled={saving} onChange={(e) => setPassword(e.target.value)} /></div>
@@ -82,11 +83,11 @@ const DefinirSenha = () => {
   );
 };
 
-const Message = ({ title, text }: { title: string; text: string }) => (
+const Message = ({ title, text, to = '/auth' }: { title: string; text: string; to?: string }) => (
   <div className="space-y-4 text-center">
     <h1 className="text-xl font-bold">{title}</h1>
     <p className="text-sm text-muted-foreground">{text}</p>
-    <Button asChild variant="outline"><Link to="/auth">Ir para o login</Link></Button>
+    <Button asChild variant="outline"><Link to={to}>Ir para o login</Link></Button>
   </div>
 );
 

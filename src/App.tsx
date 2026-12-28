@@ -70,6 +70,7 @@ import ProtectedGestorRoute from "./components/gestor/ProtectedGestorRoute";
 import GestorLogin from "./pages/gestor/GestorLogin";
 import GestorCooperativas from "./pages/gestor/GestorCooperativas";
 import GestorUsuariosMaster from "./pages/gestor/GestorUsuariosMaster";
+import GestorGestores from "./pages/gestor/GestorGestores";
 import GestorMonitoramento from "./pages/gestor/GestorMonitoramento";
 import GestorUsoApis from "./pages/gestor/GestorUsoApis";
 import GestorOrganizacao from "./pages/gestor/GestorOrganizacao";
@@ -401,6 +402,7 @@ const App = () => (
             <Route path="/gestor/treinamentos" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorTreinamentos /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
             <Route path="/gestor/uso-apis" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorUsoApis /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
             <Route path="/gestor/usuarios-master" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorUsuariosMaster /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
+            <Route path="/gestor/gestores" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorGestores /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
             <Route path="/gestor/planos" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorPlanos /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
             <Route path="/gestor/financeiro" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorFinanceiro /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
               {/* Member App — slug is the first path segment: /<slug>/app/* */}

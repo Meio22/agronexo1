@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { erroConvite } from "./erros.ts";
+import { erroConvite } from "./erroConvite.ts";
 
 Deno.test("erros do convite viram mensagens com o status certo", () => {
   assertEquals(erroConvite({ code: "email_exists", status: 422 }).status, 409);

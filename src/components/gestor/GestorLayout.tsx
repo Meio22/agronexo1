@@ -10,6 +10,7 @@ const nav = [
   { to: '/gestor/uso-apis', label: 'Uso das APIs', icon: Gauge, Video },
   { to: '/gestor/treinamentos', label: 'Treinamentos', icon: Video },
   { to: '/gestor/usuarios-master', label: 'Usuários Master', icon: Users },
+  { to: '/gestor/gestores', label: 'Gestores', icon: ShieldCheck },
   { to: '/gestor/planos', label: 'Planos', icon: Layers },
   { to: '/gestor/financeiro', label: 'Financeiro', icon: Wallet },
 ];
