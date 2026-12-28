@@ -15,7 +15,7 @@ async function mesmoToken(a: string, b: string) {
 // deno-lint-ignore no-explicit-any
 async function destino(sb: SupabaseClient, p: any): Promise<Destino | null> {
   const ref = String(p.externalReference || "");
-  const as = ref.match(new RegExp(`^assinatura:(${UUID})$`))?.[1];
+  const as = ref.match(new RegExp(`^AGRO-ASSIN-(${UUID})$`))?.[1];
   if (p.subscription || as) {
     const base = () => sb.from("cooperativa_assinaturas").select("id, cooperativa_id, email_financeiro");
     let r = p.subscription ? await base().eq("asaas_subscription_id", p.subscription).maybeSingle() : null;
@@ -24,11 +24,16 @@ async function destino(sb: SupabaseClient, p: any): Promise<Destino | null> {
     if (r?.error) throw r.error;
     return r?.data ? { cooperativa_id: r.data.cooperativa_id, assinatura_id: r.data.id, email_destino: r.data.email_financeiro } : null;
   }
-  const av = ref.match(new RegExp(`^boleto:(${UUID}):(${UUID})$`));
-  if (!av) return null;
-  const { data, error } = await sb.from("organizations").select("id").eq("id", av[1]).maybeSingle();
+  if (p.installment) {
+    const { data, error } = await sb.from("cobrancas_boletos").select("cooperativa_id, assinatura_id, email_destino, total_parcelas").eq("asaas_installment_id", p.installment).limit(1).maybeSingle();
+    if (error) throw error;
+    if (data) return data;
+  }
+  if (!ref.startsWith("AGRO-COOP-")) return null;
+  // A linha com esta referência é gravada antes da emissão; as outras parcelas do carnê herdam os dados dela
+  const { data, error } = await sb.from("cobrancas_boletos").select("cooperativa_id, assinatura_id, email_destino, total_parcelas").eq("external_reference", ref).maybeSingle();
   if (error) throw error;
-  return data ? { cooperativa_id: av[1], assinatura_id: null, email_destino: null } : null;
+  return data;
 }
 
 Deno.serve(async (req) => {
@@ -40,7 +45,7 @@ Deno.serve(async (req) => {
     const evento = String(corpo?.event || "");
     if (!evento.startsWith("PAYMENT_") || typeof corpo?.payment?.id !== "string") return ok();
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-    const conhecido = await sb.from("cobrancas_boletos").select("id, cooperativa_id, assinatura_id, email_destino").eq("asaas_payment_id", corpo.payment.id).maybeSingle();
+    const conhecido = await sb.from("cobrancas_boletos").select("id, cooperativa_id, assinatura_id, email_destino, total_parcelas").eq("asaas_payment_id", corpo.payment.id).maybeSingle();
     if (conhecido.error) throw conhecido.error;
     const dono = conhecido.data ?? await destino(sb, corpo.payment);
     if (!dono) return ok({ ignored: true });
@@ -52,8 +57,8 @@ Deno.serve(async (req) => {
       if (evento === "PAYMENT_DELETED") p = { ...p, deleted: true };
     }
     const boleto = await gravarBoleto(sb, p, dono);
-    // Boleto avulso: quem envia é a tela, que tem o e-mail digitado pelo gestor
-    if (evento === "PAYMENT_CREATED" && boleto.assinatura_id && boleto.email_destino) {
+    // Só os boletos gerados pela assinatura saem daqui. Nos emitidos pela tela, é ela que envia, se o gestor marcou.
+    if (evento === "PAYMENT_CREATED" && p.subscription) {
       const envio = enviarBoleto(sb, boleto.id).catch((e) => console.error("envio", e));
       // deno-lint-ignore no-explicit-any
       const rt = (globalThis as any).EdgeRuntime;

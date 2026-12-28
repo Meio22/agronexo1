@@ -11,7 +11,7 @@ const nav = [
   { to: '/gestor/treinamentos', label: 'Treinamentos', icon: Video },
   { to: '/gestor/usuarios-master', label: 'Usuários Master', icon: Users },
   { to: '/gestor/planos', label: 'Planos', icon: Layers },
-  { to: '/gestor/financeiro', label: 'Financeiro / Cobranças', icon: Wallet },
+  { to: '/gestor/financeiro', label: 'Financeiro', icon: Wallet },
 ];
 
 const GestorLayout = ({ children }: { children: React.ReactNode }) => {

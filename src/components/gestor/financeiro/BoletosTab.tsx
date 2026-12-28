@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, FileText, Loader2, Mail, MoreHorizontal, Plus, Search, XCircle } from 'lucide-react';
+import { BookOpen, Copy, FileText, Loader2, Mail, MoreHorizontal, Pencil, Plus, RefreshCw, Search, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,10 +11,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TablePagination } from '@/components/ui/TablePagination';
-import { Assinatura, Boleto, Coop, cobranca, useAtualizarCobrancas } from '@/hooks/useCobrancas';
+import { Ambiente, Assinatura, Boleto, Coop, Plano, baixarCarne, cobranca, useAtualizarCobrancas } from '@/hooks/useCobrancas';
 import { dataBR, reais } from '@/lib/cobranca';
-import { FiltroBoletos, filtrarBoletos, resumoCobrancas } from '@/lib/resumoCobrancas';
-import { BoletoDialog } from './BoletoDialog';
+import { FiltroBoletos, diferenca, filtrarBoletos, resumoCobrancas } from '@/lib/resumoCobrancas';
+import { BoletoDialog, EditarBoletoDialog } from './BoletoDialog';
 import { Confirmacao, ConfirmarDialog } from './ConfirmarDialog';
 
 const BADGE = { PENDING: ['warn', 'A vencer'], RECEIVED: ['ok', 'Pago'], CONFIRMED: ['ok', 'Pago'], OVERDUE: ['bad', 'Vencido'], REFUNDED: ['neutral', 'Estornado'], CANCELLED: ['neutral', 'Cancelado'] } as const;
@@ -22,40 +22,65 @@ const semFiltro: FiltroBoletos = { coop: 'all', status: 'all', de: '', ate: '', 
 const quando = (d: string) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const qtd = (n: number) => `${n} ${n === 1 ? 'boleto' : 'boletos'}`;
 
-export function BoletosTab({ coops, assinaturas, boletos }: { coops: Coop[]; assinaturas: Assinatura[]; boletos: Boleto[] }) {
+const comSinal = (v: number) => (v > 0 ? `+${reais(v)} de juros e multa` : `-${reais(-v)} de desconto`);
+
+export function BoletosTab({ coops, planos, assinaturas, boletos: todos, ambiente }: { coops: Coop[]; planos: Plano[]; assinaturas: Assinatura[]; boletos: Boleto[]; ambiente?: Ambiente }) {
   const atualizar = useAtualizarCobrancas();
   const [f, setF] = useState(semFiltro);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [novo, setNovo] = useState(false);
-  const [enviando, setEnviando] = useState<string | null>(null);
+  const [editando, setEditando] = useState<Boleto | null>(null);
+  const [ocupado, setOcupado] = useState<{ id: string; texto: string } | null>(null);
   const [pedido, setPedido] = useState<Confirmacao | null>(null);
 
   const nome = (id: string) => coops.find((c) => c.id === id)?.name || '-';
   const filtrar = (p: Partial<FiltroBoletos>) => { setF({ ...f, ...p }); setPage(1); };
-  const r = resumoCobrancas(boletos);
+  // Emissões que o Asaas nunca recebeu ficam só no banco, para um aviso atrasado ainda achar a linha
+  const boletos = todos.filter((b) => b.asaas_payment_id || b.status !== 'CANCELLED');
+  const outroAmbiente = (b: Boleto) => !!ambiente && !!b.ambiente && b.ambiente !== ambiente;
+  const r = resumoCobrancas(boletos.filter((b) => !outroAmbiente(b)));
   const lista = filtrarBoletos(boletos, f, nome);
   const totalPages = Math.max(1, Math.ceil(lista.length / pageSize));
   const pag = Math.min(page, totalPages);
 
+  /** Mostra o andamento na linha e o erro num aviso. */
+  const fazer = async (b: Boleto, texto: string, f: () => Promise<unknown>) => {
+    setOcupado({ id: b.id, texto });
+    try { await f(); } catch (e: any) { toast.error(e.message); } finally { setOcupado(null); atualizar(); }
+  };
   const copiar = async (b: Boleto) => {
-    try { await navigator.clipboard.writeText(b.linha_digitavel!); toast.success('Linha digitável copiada'); } catch { toast.error('O navegador não deixou copiar.'); }
+    let linha = b.identification_field;
+    if (!linha) await fazer(b, 'Buscando a linha...', async () => { linha = (await cobranca({ acao: 'get_identification_field', boleto_id: b.id })).identification_field; });
+    if (!linha) return;
+    try { await navigator.clipboard.writeText(linha); toast.success('Linha digitável copiada'); } catch { toast.error('O navegador não deixou copiar.'); }
   };
-  const reenviar = async (b: Boleto) => {
-    setEnviando(b.id);
-    try { await cobranca({ acao: 'reenviar', boleto_id: b.id }); toast.success(`Boleto enviado para ${b.email_destino}.`); } catch (e: any) { toast.error(e.message); } finally { setEnviando(null); atualizar(); }
-  };
+  const reenviar = (b: Boleto) => fazer(b, 'Enviando...', async () => { await cobranca({ acao: 'send_boleto_email', boleto_id: b.id }); toast.success(`Boleto enviado para ${b.email_destino}.`); });
+  const conferir = (b: Boleto) => fazer(b, 'Conferindo...', async () => {
+    const r = await cobranca({ acao: 'check_boleto', boleto_id: b.id });
+    if (r.encontrado) toast.success('O Asaas confirmou a emissão. Se quiser, envie o boleto por e-mail.'); else toast.info('O Asaas não recebeu este boleto. Ele saiu da lista: emita de novo.', { duration: 12000 });
+  });
   const cancelar = (b: Boleto) => setPedido({
     titulo: 'Cancelar cobrança?', botao: 'Cancelar cobrança',
     texto: `O boleto de ${reais(b.valor)} de ${nome(b.cooperativa_id)}, com vencimento em ${dataBR(b.data_vencimento)}, deixa de valer no banco. Esta ação não pode ser desfeita.`,
-    executar: async () => { await cobranca({ acao: 'cancelar_boleto', boleto_id: b.id }); toast.success('Cobrança cancelada.'); atualizar(); },
+    executar: async () => { await cobranca({ acao: 'cancel_boleto', boleto_id: b.id }); toast.success('Cobrança cancelada.'); atualizar(); },
+  });
+  const cancelarCarne = (b: Boleto) => setPedido({
+    titulo: 'Cancelar o carnê?', botao: 'Cancelar parcelas em aberto',
+    texto: `Todas as parcelas em aberto deste carnê de ${nome(b.cooperativa_id)} deixam de valer no banco. As já pagas não mudam. Esta ação não pode ser desfeita.`,
+    executar: async () => {
+      const r = await cobranca({ acao: 'cancel_boleto', boleto_id: b.id, todas: true });
+      toast.success(`${qtd(r.canceladas)} do carnê ${r.canceladas === 1 ? 'cancelado' : 'cancelados'}.`);
+      if (r.restam) toast.warning(`${qtd(r.restam)} ainda em aberto no Asaas. Tente de novo em instantes.`, { duration: 12000 });
+      atualizar();
+    },
   });
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end"><Button onClick={() => setNovo(true)}><Plus className="mr-2 h-4 w-4" />Emitir Boleto Avulso</Button></div>
+      <div className="flex justify-end"><Button onClick={() => setNovo(true)}><Plus className="mr-2 h-4 w-4" />Emitir Boleto</Button></div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <KpiCard label="Total recebido (mês)" value={reais(r.recebido.total)} detail={qtd(r.recebido.qtd)} />
+        <KpiCard label="Total recebido (mês)" value={reais(r.recebido.total)} detail={r.recebido.diferenca ? `${qtd(r.recebido.qtd)} · ${comSinal(r.recebido.diferenca)}` : qtd(r.recebido.qtd)} />
         <KpiCard label="A receber" value={reais(r.aReceber.total)} detail={qtd(r.aReceber.qtd)} />
         <KpiCard label="Em atraso" value={reais(r.atraso.total)} detail={qtd(r.atraso.qtd)} />
       </div>
@@ -70,33 +95,42 @@ export function BoletosTab({ coops, assinaturas, boletos }: { coops: Coop[]; ass
           <div><Label htmlFor="f-ate" className="text-xs">até</Label><Input id="f-ate" type="date" className="w-40" value={f.ate} onChange={(e) => filtrar({ ate: e.target.value })} /></div>
         </div>
         <Table>
-          <TableHeader><TableRow><TableHead>Cooperativa</TableHead><TableHead>Descrição</TableHead><TableHead>Vencimento</TableHead><TableHead>Valor</TableHead><TableHead>Status</TableHead><TableHead>Envio de e-mail</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Cooperativa</TableHead><TableHead>Descrição / Parcela</TableHead><TableHead>Vencimento</TableHead><TableHead>Valor</TableHead><TableHead>Status</TableHead><TableHead>Envio de e-mail</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
           <TableBody>
             {lista.slice((pag - 1) * pageSize, pag * pageSize).map((b) => {
               const aberto = b.status === 'PENDING' || b.status === 'OVERDUE';
-              const pdf = b.boleto_url || b.invoice_url;
+              const pdf = b.bank_slip_url || b.invoice_url;
+              const outro = outroAmbiente(b), confirmado = !!b.asaas_payment_id, dif = diferenca(b), uso = ocupado?.id === b.id;
+              const pode = aberto && !outro;
               return (
                 <TableRow key={b.id}>
                   <TableCell className="font-medium">{nome(b.cooperativa_id)}</TableCell>
-                  <TableCell>{b.descricao || '-'}</TableCell>
+                  <TableCell>{b.descricao || '-'}{b.total_parcelas && <div className="text-xs text-muted-foreground">Parcela {b.parcela_atual} de {b.total_parcelas}</div>}{outro && <div className="text-xs text-muted-foreground">Ambiente de {b.ambiente === 'sandbox' ? 'teste' : 'produção'}</div>}</TableCell>
                   <TableCell>{dataBR(b.data_vencimento)}</TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">{reais(b.valor)}</TableCell>
-                  <TableCell><Badge variant={BADGE[b.status][0]}>{BADGE[b.status][1]}</Badge>{b.pago_em && <div className="text-xs text-muted-foreground">em {quando(b.pago_em).slice(0, 5)}</div>}</TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">{reais(b.valor)}{dif !== 0 && <div className="text-xs text-muted-foreground">Original {reais(b.original_value!)}<br />{comSinal(dif)}</div>}</TableCell>
+                  <TableCell>{confirmado ? <Badge variant={BADGE[b.status][0]}>{BADGE[b.status][1]}</Badge> : <Badge variant="warn">Não confirmado</Badge>}{b.pago_em && <div className="text-xs text-muted-foreground">em {quando(b.pago_em).slice(0, 5)}</div>}</TableCell>
                   <TableCell className="max-w-56 text-sm">
-                    {enviando === b.id ? <span className="flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Enviando...</span>
+                    {uso ? <span className="flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />{ocupado!.texto}</span>
                       : b.email_enviado_em ? <>Enviado em {quando(b.email_enviado_em)}</> : <span className="text-muted-foreground">Não enviado</span>}
-                    {b.email_erro && enviando !== b.id && <div className="text-xs text-destructive">{b.email_erro}</div>}
+                    {b.email_erro && !uso && <div className="text-xs text-destructive">{b.email_erro}</div>}
                     <div className="break-all text-xs text-muted-foreground">{b.email_destino}</div>
                   </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" disabled={enviando === b.id} aria-label={`Ações do boleto ${b.descricao || ''}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" disabled={uso} aria-label={`Ações do boleto ${b.descricao || ''}${b.parcela_atual ? ` parcela ${b.parcela_atual}` : ''}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem disabled={!pdf} onClick={() => window.open(pdf!, '_blank', 'noopener,noreferrer')}><FileText className="mr-2 h-4 w-4" />Abrir boleto PDF</DropdownMenuItem>
-                        <DropdownMenuItem disabled={!b.linha_digitavel || !aberto} onClick={() => copiar(b)}><Copy className="mr-2 h-4 w-4" />Copiar linha digitável</DropdownMenuItem>
-                        <DropdownMenuItem disabled={!aberto} onClick={() => reenviar(b)}><Mail className="mr-2 h-4 w-4" />Reenviar por e-mail</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem disabled={!aberto} className="text-destructive focus:text-destructive" onClick={() => cancelar(b)}><XCircle className="mr-2 h-4 w-4" />Cancelar cobrança</DropdownMenuItem>
+                        {!confirmado ? <DropdownMenuItem disabled={outro} onClick={() => conferir(b)}><RefreshCw className="mr-2 h-4 w-4" />Conferir emissão</DropdownMenuItem> : (
+                          <>
+                            <DropdownMenuItem disabled={!pdf} onClick={() => window.open(pdf!, '_blank', 'noopener,noreferrer')}><FileText className="mr-2 h-4 w-4" />Abrir boleto PDF</DropdownMenuItem>
+                            {b.asaas_installment_id && <DropdownMenuItem disabled={outro} onClick={() => fazer(b, 'Baixando o carnê...', () => baixarCarne(b))}><BookOpen className="mr-2 h-4 w-4" />Baixar carnê PDF</DropdownMenuItem>}
+                            <DropdownMenuItem disabled={!pode} onClick={() => copiar(b)}><Copy className="mr-2 h-4 w-4" />Copiar linha digitável</DropdownMenuItem>
+                            <DropdownMenuItem disabled={!pode} onClick={() => setEditando(b)}><Pencil className="mr-2 h-4 w-4" />Editar valor/vencimento</DropdownMenuItem>
+                            <DropdownMenuItem disabled={!pode} onClick={() => reenviar(b)}><Mail className="mr-2 h-4 w-4" />Reenviar e-mail</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem disabled={!aberto} className="text-destructive focus:text-destructive" onClick={() => cancelar(b)}><XCircle className="mr-2 h-4 w-4" />Cancelar cobrança</DropdownMenuItem>
+                            {b.asaas_installment_id && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => cancelarCarne(b)}><XCircle className="mr-2 h-4 w-4" />Cancelar carnê inteiro</DropdownMenuItem>}
+                          </>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -108,7 +142,8 @@ export function BoletosTab({ coops, assinaturas, boletos }: { coops: Coop[]; ass
         </Table>
         <TablePagination page={pag} setPage={setPage} pageSize={pageSize} setPageSize={(s) => { setPageSize(s); setPage(1); }} total={lista.length} totalPages={totalPages} />
       </CardContent></Card>
-      {novo && <BoletoDialog assinatura={null} onClose={() => setNovo(false)} coops={coops} assinaturas={assinaturas} />}
+      {novo && <BoletoDialog assinatura={null} onClose={() => setNovo(false)} coops={coops} planos={planos} assinaturas={assinaturas} />}
+      {editando && <EditarBoletoDialog boleto={editando} cooperativa={nome(editando.cooperativa_id)} onClose={() => setEditando(null)} />}
       <ConfirmarDialog pedido={pedido} onClose={() => setPedido(null)} />
     </div>
   );

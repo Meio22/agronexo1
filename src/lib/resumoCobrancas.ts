@@ -1,12 +1,16 @@
 import type { Boleto } from '@/hooks/useCobrancas';
-import { hojeBrasilia } from './cobranca';
+import { centavos, hojeBrasilia } from './cobranca';
 
 const pago = (b: Pick<Boleto, 'status'>) => b.status === 'RECEIVED' || b.status === 'CONFIRMED';
 
-/** Totais do topo: recebido no mês do pagamento, a vencer e vencidos. */
-export function resumoCobrancas(boletos: Pick<Boleto, 'status' | 'valor' | 'pago_em'>[], hoje = hojeBrasilia()) {
+/** Diferença entre o que foi pago e o valor original: positiva com juros e multa, negativa com desconto. */
+export const diferenca = (b: Pick<Boleto, 'status' | 'valor' | 'original_value'>) => (pago(b) && b.original_value !== null ? centavos(Number(b.valor) - Number(b.original_value)) : 0);
+
+/** Totais do topo: recebido no mês do pagamento, a vencer e vencidos. Emissões não confirmadas pelo Asaas ficam de fora. */
+export function resumoCobrancas(todos: Pick<Boleto, 'status' | 'valor' | 'original_value' | 'pago_em' | 'asaas_payment_id'>[], hoje = hojeBrasilia()) {
   const mes = hoje.slice(0, 7);
-  const grupo = (f: (b: (typeof boletos)[number]) => boolean) => { const l = boletos.filter(f); return { total: l.reduce((s, b) => s + Number(b.valor), 0), qtd: l.length }; };
+  const boletos = todos.filter((b) => b.asaas_payment_id);
+  const grupo = (f: (b: (typeof boletos)[number]) => boolean) => { const l = boletos.filter(f); return { total: centavos(l.reduce((s, b) => s + Number(b.valor), 0)), diferenca: centavos(l.reduce((s, b) => s + diferenca(b), 0)), qtd: l.length }; };
   return {
     recebido: grupo((b) => pago(b) && !!b.pago_em && hojeBrasilia(new Date(b.pago_em)).startsWith(mes)),
     aReceber: grupo((b) => b.status === 'PENDING'),
@@ -24,5 +28,5 @@ export function filtrarBoletos<T extends Boleto>(boletos: T[], f: FiltroBoletos,
     (f.coop === 'all' || b.cooperativa_id === f.coop) &&
     (f.status === 'all' || (f.status === 'PAGO' ? pago(b) : b.status === f.status)) &&
     (!f.de || b.data_vencimento >= f.de) && (!f.ate || b.data_vencimento <= f.ate) &&
-    (!q || simples([nome(b.cooperativa_id), b.descricao, b.email_destino, b.linha_digitavel].filter(Boolean).join(' ')).includes(q)));
+    (!q || simples([nome(b.cooperativa_id), b.descricao, b.email_destino, b.identification_field, b.external_reference].filter(Boolean).join(' ')).includes(q)));
 }

@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Check, Layers, Loader2, MoreHorizontal, Pencil, Plus, Power } from 'lucide-react';
+import { Check, Layers, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Confirmacao, ConfirmarDialog } from '@/components/gestor/financeiro/ConfirmarDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadError } from '@/components/ui/LoadError';
@@ -27,6 +27,7 @@ const GestorPlanos = () => {
   const [form, setForm] = useState(vazio);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [pedido, setPedido] = useState<Confirmacao | null>(null);
 
   const abrir = (p: Plano | null) => {
     setEditing(p); setError('');
@@ -59,6 +60,15 @@ const GestorPlanos = () => {
     atualizar();
   };
 
+  const excluir = (p: Plano) => setPedido({
+    titulo: 'Excluir plano?', botao: 'Excluir plano', texto: `O plano ${p.nome} será apagado. Esta ação não pode ser desfeita.`,
+    executar: async () => {
+      const { error } = await supabase.from('planos' as any).delete().eq('id', p.id);
+      if (error) throw new Error(error.code === '23503' ? 'Este plano já foi usado por uma cooperativa e faz parte do histórico. Desative-o em vez de excluir.' : `Não foi possível excluir: ${error.message}`);
+      toast.success('Plano excluído'); atualizar();
+    },
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -78,13 +88,11 @@ const GestorPlanos = () => {
           <Card key={p.id} data-testid="plano"><CardContent className="space-y-4 pt-6">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1"><h2 className="text-lg font-bold leading-tight">{p.nome}</h2><Badge variant={p.ativo ? 'ok' : 'neutral'}>{p.ativo ? 'Ativo' : 'Inativo'}</Badge></div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Ações do plano ${p.nome}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => abrir(p)}><Pencil className="mr-2 h-4 w-4" />Editar</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => alternar(p)}><Power className="mr-2 h-4 w-4" />{p.ativo ? 'Desativar' : 'Ativar'}</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <div className="flex items-center gap-1">
+                <Switch checked={p.ativo} onCheckedChange={() => alternar(p)} aria-label={`Plano ${p.nome} ativo`} />
+                <Button variant="ghost" size="icon" aria-label={`Editar plano ${p.nome}`} onClick={() => abrir(p)}><Pencil className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" aria-label={`Excluir plano ${p.nome}`} onClick={() => excluir(p)}><Trash2 className="h-4 w-4" /></Button>
+              </div>
             </div>
             <div><span className="text-2xl font-bold tabular-nums">{reais(p.valor)}</span> <span className="text-sm text-muted-foreground">· {CICLOS[p.ciclo].nome}</span></div>
             {p.descricao && <p className="text-sm text-muted-foreground">{p.descricao}</p>}
@@ -101,7 +109,7 @@ const GestorPlanos = () => {
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar plano' : 'Novo plano'}</DialogTitle>
-            <DialogDescription>{editing ? 'O novo valor vale para os próximos vínculos. Cooperativas que já usam o plano mantêm o valor combinado.' : 'Depois de criar, vincule o plano às cooperativas em Financeiro / Cobranças.'}</DialogDescription>
+            <DialogDescription>{editing ? 'O novo valor vale para os próximos vínculos. Cooperativas que já usam o plano mantêm o valor combinado.' : 'Depois de criar, vincule o plano às cooperativas em Financeiro.'}</DialogDescription>
           </DialogHeader>
           <form onSubmit={salvar} className="space-y-3" noValidate>
             <div><Label htmlFor="pl-nome">Nome *</Label><Input id="pl-nome" maxLength={80} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Essencial" /></div>
@@ -122,6 +130,7 @@ const GestorPlanos = () => {
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmarDialog pedido={pedido} onClose={() => setPedido(null)} />
     </div>
   );
 };
