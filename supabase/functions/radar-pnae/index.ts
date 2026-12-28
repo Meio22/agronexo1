@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sessaoLiberada } from "../_shared/callerAuth.ts";
 import { pedirJson } from "../_shared/ia.ts";
 import { SYSTEM_PROMPT } from "./prompt.ts";
 import { PNCP_API, dataBrasilia, emParalelo, interessaAoRadar, lerPaginas, ordenarAnexos, pncpArquivo, pncpJson } from "./pncp.ts";
@@ -615,7 +616,7 @@ Deno.serve(async (req) => {
     const auth = req.headers.get("Authorization")?.replace("Bearer ", "");
     if (!auth) return json({ error: "Não autenticado" }, 401);
     const { data: u } = await sb.auth.getUser(auth);
-    if (!u?.user) return json({ error: "Sessão inválida" }, 401);
+    if (!u?.user || !(await sessaoLiberada(auth))) return json({ error: "Sessão inválida" }, 401);
     const org = String(body.organization_id ?? "");
     if (!/^[0-9a-f-]{36}$/.test(org)) return json({ error: "organization_id inválido" }, 400);
     const { data: link } = await sb.from("user_organizations").select("role").eq("user_id", u.user.id).eq("organization_id", org).maybeSingle();

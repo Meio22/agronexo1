@@ -9,6 +9,7 @@ export interface UserProfile {
   email: string;
   role: 'admin' | 'user' | 'external';
   is_active: boolean;
+  two_factor_enabled?: boolean;
   created_at: string;
   updated_at: string;
 }

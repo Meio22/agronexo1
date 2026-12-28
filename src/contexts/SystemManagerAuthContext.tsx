@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { situacao2fa } from '@/lib/doisFatores';
 import type { Session, User } from '@supabase/supabase-js';
 
 interface SystemManagerAuthContextType {
@@ -7,7 +8,7 @@ interface SystemManagerAuthContextType {
   session: Session | null;
   isSystemManager: boolean;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<{ error?: string }>;
+  signIn: (email: string, password: string) => Promise<{ error?: string; pendente?: boolean }>;
   signOut: () => Promise<void>;
 }
 
@@ -55,8 +56,15 @@ export const SystemManagerAuthProvider = ({ children }: { children: React.ReactN
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) return { error: error.message };
-    const ok = await checkRole(data.user?.id);
+    if (error) return { error: error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : error.message };
+    let s;
+    try { s = await situacao2fa(); } catch {
+      await supabase.auth.signOut();
+      return { error: 'Não foi possível verificar seu acesso. Confira sua internet e tente de novo.' };
+    }
+    // Falta o código: a tela de verificação assume daqui
+    if (s.gestor && !s.liberado) return { pendente: true };
+    const ok = s.gestor && await checkRole(data.user?.id);
     if (!ok) {
       await supabase.auth.signOut();
       return { error: 'Este usuário não possui acesso de Gestor do Sistema.' };

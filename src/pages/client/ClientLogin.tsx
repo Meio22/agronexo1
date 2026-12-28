@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import { situacao2fa } from '@/lib/doisFatores';
 import { supabase } from '@/integrations/supabase/client';
 import { useAppOrg } from '@/contexts/AppOrgContext';
 import { toast } from 'sonner';
@@ -38,6 +39,8 @@ export default function ClientLogin() {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
+      // Falta o código por e-mail: a tela de verificação assume daqui
+      if (!(await situacao2fa()).liberado) return;
 
       const { data: link } = await supabase
         .from('external_users')

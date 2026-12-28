@@ -5,12 +5,24 @@ export type Caller = { service: boolean; userId: string | null; pnae: PnaeClaims
 
 function bearer(req: Request) { return (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""); }
 
+/** Identificador da sessão dentro do token. Só use depois de conferir o token com getUser. */
+export function sessaoDoToken(t: string): string | null {
+  try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id || null; } catch { return null; }
+}
+
+/** A sessão já passou pela verificação em duas etapas (ou não precisa dela)? Obrigatório em toda função que não consulta o banco como o próprio usuário. */
+export async function sessaoLiberada(t: string): Promise<boolean> {
+  const uc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${t}` } } });
+  const { data } = await uc.rpc("sessao_liberada");
+  return data === true;
+}
+
 async function sessionUser(req: Request): Promise<string | null> {
   const t = bearer(req);
   if (!t) return null;
   const uc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${t}` } } });
   const { data } = await uc.auth.getUser();
-  return data.user?.id ?? null;
+  return data.user && await sessaoLiberada(t) ? data.user.id : null;
 }
 
 export async function getCaller(req: Request): Promise<Caller | null> {

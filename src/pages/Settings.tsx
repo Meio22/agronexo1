@@ -20,6 +20,7 @@ import AutomacaoPanel from '@/components/whatsapp/AutomacaoPanel';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { DoisFatoresCard } from '@/components/settings/DoisFatoresCard';
 import { ApiUsageTab } from '@/components/settings/ApiUsageTab';
 import { TrainingVideosTab } from '@/components/settings/TrainingVideosTab';
 
@@ -28,7 +29,7 @@ const Settings = () => {
   const mainTab = searchParams.get('tab') || 'conta';
   const { signOut } = useAuth();
   const { currentOrganization } = useOrganization();
-  const { profile, isAdmin, loading } = useUserProfile();
+  const { profile, isAdmin, loading, refetch } = useUserProfile();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
@@ -248,8 +249,10 @@ const Settings = () => {
         .update({
           name: editingUser.name,
           role: editingUser.role,
-          is_active: editingUser.is_active
-        })
+          is_active: editingUser.is_active,
+          // Administrador sempre usa o código; o banco exige mesmo se isto vier desligado
+          two_factor_enabled: editingUser.role === 'admin' || !!editingUser.two_factor_enabled
+        } as any)
         .eq('id', editingUser.id);
 
       if (error) {
@@ -431,6 +434,8 @@ const Settings = () => {
           </div>
         </CardContent>
       </Card>
+
+      <DoisFatoresCard ligado={!!profile?.two_factor_enabled} onChange={refetch} />
 
       {/* Alterar Senha */}
       <Card>
@@ -715,6 +720,15 @@ const Settings = () => {
                   onCheckedChange={(checked) => setEditingUser(prev => prev ? { ...prev, is_active: checked } : null)}
                 />
                 <Label>Usuário ativo</Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="edit-2fa"
+                  checked={editingUser.role === 'admin' || !!editingUser.two_factor_enabled}
+                  disabled={editingUser.role === 'admin'}
+                  onCheckedChange={(checked) => setEditingUser(prev => prev ? { ...prev, two_factor_enabled: checked } : null)}
+                />
+                <Label htmlFor="edit-2fa">Pedir código por e-mail ao entrar{editingUser.role === 'admin' && ' (obrigatório para administrador)'}</Label>
               </div>
               <div className="flex justify-end space-x-2 pt-4">
                 <Button variant="outline" onClick={() => setEditingUser(null)}>

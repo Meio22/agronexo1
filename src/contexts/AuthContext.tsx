@@ -1,15 +1,32 @@
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { EVENTO_2FA } from '@/integrations/supabase/freshFetch';
+import { situacao2fa, type Situacao2fa } from '@/lib/doisFatores';
+
+/** livre: pode usar; verificando: perguntando ao servidor; pendente: falta o código; erro: não deu para saber */
+export type Etapa2fa = 'livre' | 'verificando' | 'pendente' | 'erro';
+
+/** Muda só quando a pessoa entra de novo; a renovação automática do token mantém a mesma. */
+const idDaSessao = (s: Session | null): string | null => {
+  if (!s) return null;
+  try { return JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id ?? s.user.id; } catch { return s.user.id; }
+};
 
 interface AuthContextType {
+  /** Só existe depois da verificação em duas etapas (quando ela é exigida). */
   user: User | null;
   session: Session | null;
   signUp: (email: string, password: string, metadata?: any) => Promise<{ error: any }>;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
   loading: boolean;
+  etapa2fa: Etapa2fa;
+  situacao: Situacao2fa | null;
+  /** E-mail da conta, disponível também antes do código. */
+  emailDaConta: string | null;
+  reverificar2fa: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -26,9 +43,45 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [etapa2fa, setEtapa2fa] = useState<Etapa2fa>('livre');
+  const [situacao, setSituacao] = useState<Situacao2fa | null>(null);
+  const sessaoRef = useRef<string | null>(null);
+
+  const reverificar2fa = useCallback(async () => {
+    const alvo = sessaoRef.current;
+    if (!alvo) return;
+    let s: Situacao2fa | null = null;
+    try { s = await situacao2fa(); } catch (e) { console.warn('Verificação em duas etapas:', e); }
+    if (sessaoRef.current !== alvo) return; // saiu ou trocou de conta enquanto perguntava
+    // Queda de internet no meio do uso não derruba quem já estava liberado
+    if (!s) return setEtapa2fa((e) => (e === 'livre' ? e : 'erro'));
+    setSituacao(s);
+    setEtapa2fa(s.liberado ? 'livre' : 'pendente');
+  }, []);
+
+  useEffect(() => {
+    const f = () => { reverificar2fa(); };
+    window.addEventListener(EVENTO_2FA, f);
+    return () => window.removeEventListener(EVENTO_2FA, f);
+  }, [reverificar2fa]);
 
   useEffect(() => {
     let isMounted = true;
+
+    // Guarda a sessão e, quando é uma entrada nova, segura o acesso até o servidor dizer se falta o código
+    const receber = (s: Session | null) => {
+      const id = idDaSessao(s);
+      if (id !== sessaoRef.current) {
+        sessaoRef.current = id;
+        setSituacao(null);
+        setEtapa2fa(id ? 'verificando' : 'livre');
+        // Fora do aviso de login: chamar o Supabase dentro dele trava a biblioteca
+        if (id) setTimeout(reverificar2fa, 0);
+      }
+      setSession(s);
+      setUser(s?.user ?? null);
+      setLoading(false);
+    };
 
     // First get the initial session
     const getInitialSession = async () => {
@@ -40,9 +93,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         
         if (isMounted) {
           console.log('Initial session check:', session?.user?.email || 'no user');
-          setSession(session);
-          setUser(session?.user ?? null);
-          setLoading(false);
+          receber(session);
         }
       } catch (error) {
         console.error('Session check failed:', error);
@@ -58,10 +109,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         console.log('Auth state changed:', event, session?.user?.email || 'no user');
         
         if (isMounted) {
-          setSession(session);
-          setUser(session?.user ?? null);
-          // Always set loading to false after auth state changes
-          setLoading(false);
+          receber(session);
         }
       }
     );
@@ -72,7 +120,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [reverificar2fa]);
 
   const signUp = async (email: string, password: string, metadata?: any) => {
     try {
@@ -142,13 +190,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  const liberado = etapa2fa === 'livre';
   const value = {
-    user,
-    session,
+    user: liberado ? user : null,
+    session: liberado ? session : null,
+    etapa2fa,
+    situacao,
+    emailDaConta: user?.email ?? null,
+    reverificar2fa,
     signUp,
     signIn,
     signOut,
-    loading,
+    loading: loading || etapa2fa === 'verificando',
   };
 
   return (

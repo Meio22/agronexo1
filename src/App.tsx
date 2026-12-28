@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import Verificacao2fa from "@/components/Verificacao2fa";
 import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import ProtectedAdminRoute from "@/components/ProtectedAdminRoute";
@@ -165,6 +166,7 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter>
+            <Verificacao2fa>
             <Routes>
               <Route path="/auth" element={<PnaeAuthProvider><Auth /></PnaeAuthProvider>} />
               <Route path="/definir-senha" element={<DefinirSenha />} />
@@ -433,6 +435,7 @@ const App = () => (
               <Route path="/app/*" element={<MemberAppShell><OrganizationResolver><></></OrganizationResolver></MemberAppShell>} />
               <Route path="*" element={<NotFound />} />
             </Routes>
+            </Verificacao2fa>
           </BrowserRouter>
         </TooltipProvider>
       </OrganizationProvider>

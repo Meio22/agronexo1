@@ -41,12 +41,13 @@ const GestorLogin = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const { error } = await signIn(email, password);
+    const { error, pendente } = await signIn(email, password);
     setSubmitting(false);
     if (error) {
       toast.error(error);
       return;
     }
+    if (pendente) return;
     toast.success('Bem-vindo, Gestor!');
     navigate('/gestor/monitoramento', { replace: true });
   };
@@ -71,13 +72,14 @@ const GestorLogin = () => {
       return;
     }
     toast.success('Gestor do Sistema criado! Entrando...');
-    const { error: signErr } = await signIn(email, password);
+    const { error: signErr, pendente } = await signIn(email, password);
     setSubmitting(false);
     if (signErr) {
       toast.error(signErr);
       setMode('login');
       return;
     }
+    if (pendente) return;
     navigate('/gestor/monitoramento', { replace: true });
   };
 

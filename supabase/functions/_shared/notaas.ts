@@ -1,3 +1,4 @@
+import { sessaoLiberada } from './callerAuth.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 
@@ -65,7 +66,7 @@ export async function requireOrgAccess(req: Request, orgId: string) {
     { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } },
   );
   const { data: { user }, error: authError } = await authClient.auth.getUser(token);
-  if (authError || !user) {
+  if (authError || !user || !(await sessaoLiberada(token))) {
     return { error: json({ error: 'Sessão inválida ou expirada. Faça login novamente.' }, 401) };
   }
 

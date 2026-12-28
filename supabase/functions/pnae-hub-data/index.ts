@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { sessaoLiberada } from "../_shared/callerAuth.ts";
 import { verifyPnaeToken } from "../_shared/pnaeToken.ts";
 
 const H = { ...corsHeaders, "Access-Control-Allow-Headers": corsHeaders["Access-Control-Allow-Headers"] + ", x-pnae-token" };
@@ -54,7 +55,7 @@ Deno.serve(async (req) => {
       const auth = req.headers.get("Authorization") || "";
       const uc = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
       const { data: { user } } = await uc.auth.getUser();
-      if (!user) return json({ error: "Sessão expirada. Entre novamente." }, 401);
+      if (!user || !(await sessaoLiberada(auth.replace(/^Bearer\s+/i, "")))) return json({ error: "Sessão expirada. Entre novamente." }, 401);
       const { data: orgs } = await sb.from("user_organizations").select("organization_id").eq("user_id", user.id);
       const orgIds = (orgs || []).map((o: any) => o.organization_id);
       const { data: coops } = orgIds.length ? await sb.from("pnae_cooperativas").select("id").in("organization_id", orgIds) : { data: [] };

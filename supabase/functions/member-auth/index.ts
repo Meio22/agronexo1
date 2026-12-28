@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sessaoLiberada } from "../_shared/callerAuth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -115,7 +116,7 @@ Deno.serve(async (req) => {
         global: { headers: { Authorization: `Bearer ${jwt}` } },
       });
       const { data: userData } = await userClient.auth.getUser();
-      if (!userData?.user) {
+      if (!userData?.user || !(await sessaoLiberada(jwt))) {
         return new Response(JSON.stringify({ error: "Não autorizado" }),
           { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
