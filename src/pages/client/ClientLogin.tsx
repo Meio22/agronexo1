@@ -86,14 +86,14 @@ export default function ClientLogin() {
           <Label htmlFor="email">E-mail</Label>
           <div className="relative">
             <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-            <Input id="email" type="email" inputMode="email" className="h-[52px] pl-11 text-base" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="seu@email.com" />
+            <Input id="email" type="email" inputMode="email" className="h-[3.25rem] pl-11 text-base" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="seu@email.com" />
           </div>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="password">Senha</Label>
           <PasswordInput id="password" value={password} onChange={setPassword} />
         </div>
-        <Button type="submit" size="lg" className="w-full h-[52px] text-base font-bold" disabled={loading}>
+        <Button type="submit" size="lg" className="w-full h-[3.25rem] text-base font-bold" disabled={loading}>
           {loading ? 'Entrando...' : 'Entrar'}
         </Button>
       </form>

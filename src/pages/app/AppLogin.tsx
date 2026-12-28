@@ -65,14 +65,14 @@ export default function AppLogin() {
           <Label htmlFor="cpf">CPF</Label>
           <div className="relative">
             <IdCard className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-            <Input id="cpf" inputMode="numeric" autoComplete="username" className="h-[52px] pl-11 text-base" value={cpf} onChange={(e) => setCpf(formatCpf(e.target.value))} placeholder="000.000.000-00" required />
+            <Input id="cpf" inputMode="numeric" autoComplete="username" className="h-[3.25rem] pl-11 text-base" value={cpf} onChange={(e) => setCpf(formatCpf(e.target.value))} placeholder="000.000.000-00" required />
           </div>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="pwd">Senha</Label>
           <PasswordInput id="pwd" value={password} onChange={setPassword} />
         </div>
-        <Button type="submit" size="lg" className="w-full h-[52px] text-base font-bold" disabled={loading}>
+        <Button type="submit" size="lg" className="w-full h-[3.25rem] text-base font-bold" disabled={loading}>
           {loading ? 'Entrando...' : 'Entrar'}
         </Button>
       </form>

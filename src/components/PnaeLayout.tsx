@@ -108,7 +108,7 @@ const PnaeLayout = ({ children }: { children: React.ReactNode }) => {
         </nav>
       </div>
       <div className="mt-auto p-4 border-t border-sidebar-border">
-        <p className="px-2 pb-2 text-[12.5px] text-band-muted">Uma iniciativa do Instituto Meio</p>
+        <p className="px-2 pb-2 text-[0.78125rem] text-band-muted">Uma iniciativa do Instituto Meio</p>
         <Button
           variant="ghost"
           size="sm"

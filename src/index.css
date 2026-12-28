@@ -19,7 +19,7 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 150'%3E%3Cpath d='M340 34 C 250 40, 210 120, 120 118 S 30 150, 10 150' fill='none' stroke='%23F6AA42' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right bottom;
-    background-size: 340px 150px;
+    background-size: 21.25rem 9.375rem;
     color: hsl(var(--band-foreground));
   }
   @media (min-width: 768px) {
@@ -34,11 +34,13 @@
   .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) > div > p { color: hsl(var(--band-muted)); }
   .app-main > div > div:first-child:is(:has(> h1), :has(> div > h1), :has(> div > div > h1)):not(:has([role="tablist"], table, [class*="rounded-lg border"], [class*="card"])) h1 svg.lucide { color: hsl(var(--warning)); }
   .tabular { font-variant-numeric: tabular-nums; }
-  .pill { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-2 pr-2.5 text-[12.5px] font-normal text-foreground; }
+  .pill { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-2 pr-2.5 text-[0.78125rem] font-normal text-foreground; }
   .pill::before { content: ""; @apply h-2 w-2 rounded-full; background: hsl(var(--dot, var(--muted-foreground))); }
 }
 
 @layer base {
+  /* Escala geral das telas: 80% no computador. No celular fica 100%, para leitura e toque. */
+  @media (min-width: 768px) { html { font-size: 80%; } }
   body { font-variant-numeric: tabular-nums; }
   :focus-visible { outline-color: hsl(var(--warning)); }
 

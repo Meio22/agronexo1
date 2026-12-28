@@ -140,22 +140,22 @@ const Layout = ({
             <div className="space-y-4">
               <div className="px-3 py-2">
                 <div className="mb-6 px-1 flex">
-                  <BrandLogo variant="light" showTagline className="w-full max-w-[196px] [&>span]:font-brand [&>span]:text-[11.5px] [&>span]:text-sidebar-foreground" />
+                  <BrandLogo variant="light" showTagline className="w-full max-w-[12.25rem] [&>span]:font-brand [&>span]:text-[0.71875rem] [&>span]:text-sidebar-foreground" />
                 </div>
                 <nav className="flex flex-col gap-3.5">
                   {groupNavItems(menuItems).map(({ group, items }) => <div key={group} className="space-y-0.5">
-                      <p className="px-2.5 pb-1 text-[12.5px] font-bold text-band-muted">{group}</p>
-                      {items.map((item) => <Link key={item.path} to={item.path} className={`flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[14.5px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent ${location.pathname === item.path ? 'bg-sidebar-accent font-bold shadow-[inset_3px_0_0_hsl(var(--sidebar-primary))]' : ''}`}>
-                          <item.icon className="h-[18px] w-[18px] shrink-0" />
+                      <p className="px-2.5 pb-1 text-[0.78125rem] font-bold text-band-muted">{group}</p>
+                      {items.map((item) => <Link key={item.path} to={item.path} className={`flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[0.90625rem] text-sidebar-foreground transition-colors hover:bg-sidebar-accent ${location.pathname === item.path ? 'bg-sidebar-accent font-bold shadow-[inset_3px_0_0_hsl(var(--sidebar-primary))]' : ''}`}>
+                          <item.icon className="h-[1.125rem] w-[1.125rem] shrink-0" />
                           {item.label}
-                          {contadores[item.path]?.[0] > 0 && <span className="ml-auto min-w-5 rounded-full bg-warning px-1.5 text-center text-[11.5px] font-bold leading-5 text-band">{contadores[item.path][0]}<span className="sr-only"> {contadores[item.path][1]}</span></span>}
+                          {contadores[item.path]?.[0] > 0 && <span className="ml-auto min-w-5 rounded-full bg-warning px-1.5 text-center text-[0.71875rem] font-bold leading-5 text-band">{contadores[item.path][0]}<span className="sr-only"> {contadores[item.path][1]}</span></span>}
                         </Link>)}
                     </div>)}
                 </nav>
               </div>
               
               <div className="mt-auto pt-4 border-t border-sidebar-border text-sidebar-foreground">
-                <p className="px-3 pb-2 text-[12.5px] text-band-muted">Uma iniciativa do Instituto Meio</p>
+                <p className="px-3 pb-2 text-[0.78125rem] text-band-muted">Uma iniciativa do Instituto Meio</p>
                 <div className="px-3 py-2">
                   <div className="flex items-center gap-3 px-3 py-2 text-sm">
                     <div className="flex-1">
@@ -176,7 +176,7 @@ const Layout = ({
           <header className="sticky top-0 z-20 bg-band text-band-foreground">
             <div className="flex min-h-16 items-center gap-3 px-4 py-1 md:px-8">
               <SidebarTrigger className="text-band-foreground hover:bg-band-2 hover:text-band-foreground" />
-              <p className="hidden truncate text-[13.5px] text-band-muted sm:block">
+              <p className="hidden truncate text-[0.84375rem] text-band-muted sm:block">
                 {current ? <>{current.group} / <b className="text-band-foreground">{current.item.label}</b></> : null}
               </p>
               <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
@@ -184,7 +184,7 @@ const Layout = ({
                 <Button variant="ghost" size="icon" aria-label={escuro ? 'Usar tema claro' : 'Usar tema escuro'} title={escuro ? 'Tema claro' : 'Tema escuro'} onClick={trocar} className="h-9 w-9 shrink-0 text-band-foreground hover:bg-band-2 hover:text-band-foreground">{escuro ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
                 <WeatherWidget />
                 <OrganizationSwitcher />
-                <div className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-warning text-[13px] font-bold text-band" aria-label={profile?.name ?? undefined}>
+                <div className="grid h-[2.125rem] w-[2.125rem] shrink-0 place-items-center rounded-full bg-warning text-[0.8125rem] font-bold text-band" aria-label={profile?.name ?? undefined}>
                   {initials}
                 </div>
               </div>
