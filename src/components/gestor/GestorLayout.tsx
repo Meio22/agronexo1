@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Building2, Users, BarChart3, LogOut, ShieldCheck, Gauge, Video } from 'lucide-react';
+import { Building2, Users, BarChart3, LogOut, ShieldCheck, Gauge, Video, Layers, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSystemManagerAuth } from '@/contexts/SystemManagerAuthContext';
 
@@ -10,6 +10,8 @@ const nav = [
   { to: '/gestor/uso-apis', label: 'Uso das APIs', icon: Gauge, Video },
   { to: '/gestor/treinamentos', label: 'Treinamentos', icon: Video },
   { to: '/gestor/usuarios-master', label: 'Usuários Master', icon: Users },
+  { to: '/gestor/planos', label: 'Planos', icon: Layers },
+  { to: '/gestor/financeiro', label: 'Financeiro / Cobranças', icon: Wallet },
 ];
 
 const GestorLayout = ({ children }: { children: React.ReactNode }) => {

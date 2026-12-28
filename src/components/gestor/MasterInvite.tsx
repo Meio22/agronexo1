@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Loader2, Mail, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -27,25 +27,18 @@ export function MasterInviteCell({ org, invite, hasOwner, onSent }: Props) {
           <Button variant="outline" size="sm" disabled={!org.is_active} title={org.is_active ? undefined : 'Ative a cooperativa para convidar'} onClick={() => setOpen(true)}>
             {resend ? <RotateCcw className="mr-1 h-4 w-4" /> : <Mail className="mr-1 h-4 w-4" />}{resend ? 'Reenviar convite' : 'Convidar usuário master'}
           </Button>
-          <MasterInviteDialog open={open} onOpenChange={setOpen} org={org} invite={invite} resend={resend} onSent={onSent} />
+          {open && <MasterInviteDialog onOpenChange={setOpen} org={org} invite={invite} resend={resend} onSent={onSent} />}
         </>
       )}
     </div>
   );
 }
 
-function MasterInviteDialog({ open, onOpenChange, org, invite, resend, onSent }: { open: boolean; onOpenChange: (o: boolean) => void; org: Props['org']; invite?: MasterInvite; resend: boolean; onSent: () => unknown }) {
-  const [form, setForm] = useState({ name: '', email: '' });
+function MasterInviteDialog({ onOpenChange, org, invite, resend, onSent }: { onOpenChange: (o: boolean) => void; org: Props['org']; invite?: MasterInvite; resend: boolean; onSent: () => unknown }) {
+  const [form, setForm] = useState(() => (invite && invite.status !== 'aceito' ? { name: invite.name, email: invite.email } : { name: '', email: '' }));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-
-  useEffect(() => {
-    if (!open) return;
-    const prev = invite && invite.status !== 'aceito' ? invite : null;
-    setForm({ name: prev?.name || '', email: prev?.email || '' });
-    setError('');
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +55,7 @@ function MasterInviteDialog({ open, onOpenChange, org, invite, resend, onSent }:
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !sending && onOpenChange(o)}>
+    <Dialog open onOpenChange={(o) => !sending && onOpenChange(o)}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{resend ? 'Reenviar convite' : 'Convidar usuário master'}</DialogTitle>

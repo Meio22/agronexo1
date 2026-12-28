@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.radar-pnae]
 verify_jwt = false
+
+[functions.asaas-webhook]
+verify_jwt = false

@@ -73,6 +73,8 @@ import GestorMonitoramento from "./pages/gestor/GestorMonitoramento";
 import GestorUsoApis from "./pages/gestor/GestorUsoApis";
 import GestorOrganizacao from "./pages/gestor/GestorOrganizacao";
 import GestorTreinamentos from "./pages/gestor/GestorTreinamentos";
+import GestorPlanos from "./pages/gestor/GestorPlanos";
+import GestorFinanceiro from "./pages/gestor/GestorFinanceiro";
 import { MemberAppAuthProvider } from "./contexts/MemberAppAuthContext";
 import { AppOrgProvider, useAppOrg } from "./contexts/AppOrgContext";
 import { useDynamicManifest } from "@/hooks/useDynamicManifest";
@@ -397,6 +399,8 @@ const App = () => (
             <Route path="/gestor/treinamentos" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorTreinamentos /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
             <Route path="/gestor/uso-apis" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorUsoApis /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
             <Route path="/gestor/usuarios-master" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorUsuariosMaster /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
+            <Route path="/gestor/planos" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorPlanos /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
+            <Route path="/gestor/financeiro" element={<SystemManagerAuthProvider><ProtectedGestorRoute><GestorFinanceiro /></ProtectedGestorRoute></SystemManagerAuthProvider>} />
               {/* Member App — slug is the first path segment: /<slug>/app/* */}
               <Route path="/:orgSlug/app/login" element={<MemberAppShell><OrganizationResolver><AppLogin /></OrganizationResolver></MemberAppShell>} />
               <Route path="/:orgSlug/app" element={<ProtectedAppPage><AppHome /></ProtectedAppPage>} />
