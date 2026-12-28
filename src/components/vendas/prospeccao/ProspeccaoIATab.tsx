@@ -36,7 +36,8 @@ const etapaDo = (l: Lead) => {
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 
 async function erroFn(error: any) {
-  try { return (await error?.context?.text?.()) || error?.message; } catch { return error?.message; }
+  let t = '';
+  try { t = (await error?.context?.text?.()) || ''; return JSON.parse(t).error || error?.message; } catch { return t || error?.message; }
 }
 
 export default function ProspeccaoIATab() {
@@ -93,7 +94,8 @@ export default function ProspeccaoIATab() {
       const novosIds: string[] = [];
       let repetidosTotal = 0;
       const BUSCAS = 5;
-      for (let i = 0; i < tipos.length; i++) {
+      let parou = false;
+      for (let i = 0; i < tipos.length && !parou; i++) {
         for (let b = 0; b < BUSCAS; b++) {
           if (usados + 2 > limite) break;
           const pct = ((i + b / BUSCAS) / tipos.length) * 50;
@@ -102,6 +104,13 @@ export default function ProspeccaoIATab() {
             body: { organization_id: organizationId, query: `${tipos[i]} em ${cidade}`, city: cidade, state: estado, page: b, max_pages: 1 },
           });
           if (error) throw new Error(await erroFn(error));
+          if (data?.error) {
+            // Créditos ou limite do mês: sem nada encontrado é erro; no meio da campanha, analisa o que já veio
+            if (!encontrados) throw new Error(data.error);
+            toast({ title: 'A busca parou antes do fim', description: data.error });
+            parou = true;
+            break;
+          }
           usados += data?.creditos_consumidos || 0;
           const places = (data?.results || []).slice(0, 20);
           encontrados += places.length;

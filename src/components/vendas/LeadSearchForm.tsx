@@ -90,7 +90,10 @@ const LeadSearchForm = () => {
               neighborhood: bairro,
             },
       });
-      if (error) throw error;
+      if (error) {
+        const corpo = await (error as any).context?.json?.().catch(() => null);
+        throw new Error(corpo?.error || error.message);
+      }
       if (data?.results) {
         setResults(data.results);
         toast({ title: `${data.results.length} resultado(s) encontrado(s)` });

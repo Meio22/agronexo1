@@ -1,0 +1,30 @@
+// Busca no Google Maps pelo Linkfy: POST /api/search/location, 2 créditos por requisição. Sem dependências.
+export const LINKFY_LOCAIS = "https://api.linkfy.io/api/search/location";
+export const CREDITOS_POR_BUSCA = 2;
+export const RESULTADOS_POR_BUSCA = 20;
+
+export interface BuscaLocais { query: string; page: number; location?: string | null; latitude?: number | null; longitude?: number | null; zoom?: number }
+
+/** Corpo do pedido. A API aceita o nome do lugar ou as coordenadas, nunca os dois. */
+export function corpoBusca(b: BuscaLocais): Record<string, unknown> {
+  const comum = { query: b.query.trim(), results: RESULTADOS_POR_BUSCA, page: b.page, country: "br", language: "pt-br" };
+  if (b.latitude != null && b.longitude != null) return { ...comum, latitude: b.latitude, longitude: b.longitude, zoom: Math.min(20, Math.max(1, b.zoom ?? 14)) };
+  return b.location ? { ...comum, location: b.location } : comum;
+}
+
+/** "Centro, Araguaína, TO, Brazil", como no exemplo da documentação. */
+export const nomeDoLugar = (...partes: (string | null | undefined)[]): string => [...partes.map((p) => p?.trim()).filter(Boolean), "Brazil"].join(", ");
+
+/** Lista de locais da resposta. Null = formato desconhecido, que não pode passar por "nenhum resultado". */
+// deno-lint-ignore no-explicit-any
+export function lerLocais(d: any): any[] | null {
+  return [d?.places, d?.results, d?.data?.places, d?.data?.results, d?.data, d].find(Array.isArray) ?? null;
+}
+
+export function erroLinkfy(status: number): string {
+  if (status === 401 || status === 403) return "O Linkfy recusou o token de acesso. Confira o secret LINKFY_API_TOKEN no Supabase.";
+  if (status === 402) return "Os créditos da conta do Linkfy acabaram. Recarregue no painel do Linkfy.";
+  if (status === 429) return "Muitas buscas no Linkfy em pouco tempo. Aguarde um minuto e tente de novo.";
+  if (status === 404) return "O Linkfy não encontrou o endereço da busca. A API pode ter mudado de novo.";
+  return `O Linkfy respondeu com erro (${status}). Tente de novo em instantes.`;
+}

@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkLimit } from "../_shared/usage.ts";
 import { callerHasOrg } from "../_shared/callerAuth.ts";
+import { corpoBusca, CREDITOS_POR_BUSCA, erroLinkfy, lerLocais, LINKFY_LOCAIS, nomeDoLugar, RESULTADOS_POR_BUSCA } from "../_shared/linkfy.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -68,11 +69,6 @@ const getMaxDistanceKm = (neighborhood?: string, city?: string, state?: string) 
   if (normalizeText(city)) return 30;
   if (normalizeText(state)) return 120;
   return 9999;
-};
-
-const buildLocationText = (neighborhood?: string, city?: string, state?: string) => {
-  const parts = [neighborhood, city, state].map((part) => part?.trim()).filter(Boolean);
-  return parts.length ? `${parts.join(", ")}, Brasil` : "Brasil";
 };
 
 const getPlaceCoordinates = (place: any) => {
@@ -239,11 +235,11 @@ Deno.serve(async (req) => {
     const longitude = toNumber(rawLongitude);
     const hasCoords = hasCoordinates(latitude, longitude);
     const zoom = getSearchZoom(neighborhood, city, state);
-    const locationText = buildLocationText(neighborhood, city, state);
+    const locationText = nomeDoLugar(neighborhood, city, state);
 
     const linkfyApiToken = Deno.env.get("LINKFY_API_TOKEN");
     if (!linkfyApiToken) {
-      return new Response(JSON.stringify({ error: "Token Linkfy não configurado. Adicione o secret LINKFY_API_TOKEN." }), {
+      return new Response(JSON.stringify({ error: "A busca ainda não foi configurada: falta o secret LINKFY_API_TOKEN no Supabase." }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -287,43 +283,41 @@ Deno.serve(async (req) => {
     const pageLimit = maxPagesReq ? Math.min(MAX_PAGES, startPage + maxPagesReq) : (hasCoords ? Math.min(MAX_PAGES, MAX_COORD_PAGES) : MAX_PAGES);
 
     while (currentPage < pageLimit) {
-      if (creditosDisponiveis < (pagesConsumed + 1) * 2) break;
+      if (creditosDisponiveis < (pagesConsumed + 1) * CREDITOS_POR_BUSCA) break;
 
-      const body: any = {
-        query,
-        page: currentPage,
-        country: "br",
-        language: "pt-br",
-      };
-
-      if (hasCoords && latitude !== null && longitude !== null) {
-        body.latitude = latitude;
-        body.longitude = longitude;
-        body.zoom = zoom;
-      } else if (locationText) {
-        body.location = locationText;
-      }
-
+      const body = corpoBusca({ query, page: currentPage, location: locationText, latitude, longitude, zoom });
       console.log(`📞 Página ${currentPage}... Body:`, JSON.stringify(body));
 
-      const response = await fetch("https://api.linkfy.io/api/search/location", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "api-token": linkfyApiToken,
-        },
-        body: JSON.stringify(body),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`❌ Linkfy Error (page ${currentPage}):`, errorText);
-        if (currentPage === startPage) throw new Error(`Linkfy API error: ${response.status}`);
+      let falha: string | null = null;
+      let places: any[] = [];
+      try {
+        const response = await fetch(LINKFY_LOCAIS, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "api-token": linkfyApiToken },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!response.ok) {
+          console.error(`❌ Linkfy Error (page ${currentPage}):`, response.status, (await response.text()).slice(0, 500));
+          falha = erroLinkfy(response.status);
+        } else {
+          const data = await response.json();
+          const lista = lerLocais(data);
+          if (lista) places = lista;
+          else {
+            console.error("❌ Linkfy: formato desconhecido. Campos:", Object.keys(data ?? {}).join(", "));
+            falha = "O Linkfy respondeu num formato que o sistema não conhece. Avise o suporte.";
+          }
+        }
+      } catch (e) {
+        console.error("❌ Linkfy sem resposta:", e instanceof Error ? e.message : e);
+        falha = "O Linkfy não respondeu. Tente de novo em instantes.";
+      }
+      if (falha) {
+        // Com páginas anteriores já lidas, elas são aproveitadas
+        if (currentPage === startPage) return new Response(JSON.stringify({ error: falha }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         break;
       }
-
-      const data = await response.json();
-      const places = data?.places || [];
 
       console.log(`✅ Página ${currentPage}: ${places.length} resultados`);
       pagesConsumed++;
@@ -351,8 +345,8 @@ Deno.serve(async (req) => {
           previousRelevantCount = relevantResults.length;
         }
 
-        if (relevantResults.length >= 30 || stagnantPages >= 1 || places.length < 20) break;
-      } else if (places.length < 20) {
+        if (relevantResults.length >= 30 || stagnantPages >= 1 || places.length < RESULTADOS_POR_BUSCA) break;
+      } else if (places.length < RESULTADOS_POR_BUSCA) {
         break;
       }
 
@@ -372,7 +366,7 @@ Deno.serve(async (req) => {
     const finalResults = maxPagesReq ? ranked.slice(0, 20 * maxPagesReq) : ranked;
     console.log(`🏁 Total bruto: ${allPlaces.length} | relevantes: ${finalResults.length} | páginas: ${pagesConsumed}`);
 
-    const creditosConsumidos = pagesConsumed * 2;
+    const creditosConsumidos = pagesConsumed * CREDITOS_POR_BUSCA;
     if (credits) {
       await supabase
         .from("prospeccao_credits")
