@@ -1,6 +1,7 @@
 // Abre o preview local e baixa as mudanças do GitHub automaticamente.
 // Uso: npm run dev:sync
 import { spawn, execFile, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 const INTERVAL_MS = Number(process.env.SYNC_INTERVAL_MS) || 10_000;
@@ -43,6 +44,25 @@ const stopVite = () =>
     child.kill();
   });
 
+const install = () => {
+  const result = spawnSync("npm ci --no-audit --no-fund", { stdio: "inherit", shell: true });
+  if (result.status !== 0) log("A instalação falhou. Pare com Ctrl + C e rode: npm ci");
+};
+
+// Quem baixou as mudanças por fora (git pull) pode estar com as dependências antigas.
+const depsMissing = () => {
+  const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+  try {
+    const { dependencies, devDependencies } = json("package.json");
+    const { packages } = json("package-lock.json");
+    return Object.keys({ ...dependencies, ...devDependencies }).some(
+      (name) => json(`node_modules/${name}/package.json`).version !== packages[`node_modules/${name}`].version,
+    );
+  } catch {
+    return true;
+  }
+};
+
 const sync = async () => {
   try {
     const before = await git("rev-parse", "HEAD");
@@ -57,8 +77,7 @@ const sync = async () => {
     if (changed.includes("package.json") || changed.includes("package-lock.json")) {
       log("As dependências mudaram. Reinstalando...");
       await stopVite();
-      const result = spawnSync("npm ci --no-audit --no-fund", { stdio: "inherit", shell: true });
-      if (result.status !== 0) log("A instalação falhou. Pare com Ctrl + C e rode: npm install");
+      install();
       startVite();
     }
   } catch (error) {
@@ -77,6 +96,10 @@ const shutdown = () => {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
+if (depsMissing()) {
+  log("Faltam dependências. Instalando, pode levar alguns minutos...");
+  install();
+}
 startVite();
 log(`Verificando o GitHub a cada ${INTERVAL_MS / 1000} segundos. Para encerrar: Ctrl + C`);
 while (!closing) {
