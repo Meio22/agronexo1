@@ -13,12 +13,24 @@ let vite;
 let closing = false;
 let lastError = "";
 
+let args = process.argv.slice(2);
+let falls = [];
+
 const startVite = () => {
-  const child = spawn(process.execPath, ["node_modules/vite/bin/vite.js", ...process.argv.slice(2)], { stdio: "inherit" });
+  const child = spawn(process.execPath, ["node_modules/vite/bin/vite.js", ...args], { stdio: "inherit" });
+  // O navegador abre só na primeira vez, não a cada religada.
+  args = args.filter((a) => a !== "--open");
   vite = child;
   child.on("exit", (code) => {
-    // Só encerra tudo se o Vite parou sozinho, não durante uma reinstalação.
-    if (vite === child && !closing) process.exit(code ?? 1);
+    // Só age se o Vite parou sozinho, não durante uma reinstalação ou no Ctrl + C.
+    if (vite !== child || closing) return;
+    falls = [...falls.filter((t) => Date.now() - t < 60_000), Date.now()];
+    if (falls.length > 3) {
+      log("O sistema parou várias vezes seguidas. Veja o erro acima.");
+      process.exit(code || 1);
+    }
+    log("O sistema parou. Religando em 3 segundos...");
+    setTimeout(() => { if (vite === child && !closing) startVite(); }, 3000);
   });
 };
 
