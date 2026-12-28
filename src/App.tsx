@@ -38,6 +38,7 @@ import NFe from "./pages/NFe";
 import PnaeRegistration from "./pages/PnaeRegistration";
 
 import CooperativeDocuments from "./pages/CooperativeDocuments";
+import MapaOportunidades from "./pages/MapaOportunidades";
 import PnaeDashboard from "./pages/pnae/PnaeDashboard";
 import PnaeHomologacao from "./pages/pnae/PnaeHomologacao";
 import PnaeEditais from "./pages/pnae/PnaeEditais";
@@ -246,6 +247,7 @@ const App = () => (
               }
             />
             <Route path="/pnae-cooperativa" element={<ProtectedRoute><Pnae /></ProtectedRoute>} />
+            <Route path="/mapa-oportunidades" element={<ProtectedRoute><MapaOportunidades /></ProtectedRoute>} />
             <Route path="/pnae-guidelines" element={<Navigate to="/pnae-cooperativa?tab=diretrizes" replace />} />
             <Route path="/delivery-points" element={<Navigate to="/logistics" replace />} />
             <Route path="/delivery-routes" element={<Navigate to="/logistics" replace />} />

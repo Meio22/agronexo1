@@ -17,6 +17,7 @@ const GROUP_BY_PATH: Record<string, (typeof NAV_GROUP_ORDER)[number]> = {
   '/marketplace': 'Vendas',
   '/compras-coletivas': 'Compras',
   '/pnae-cooperativa': 'Inteligência de mercado',
+  '/mapa-oportunidades': 'Inteligência de mercado',
   '/documentos-cooperativa': 'Cooperativa',
   '/notifications': 'Cooperativa',
   '/app-cooperado': 'Gerencial',

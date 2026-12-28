@@ -12,7 +12,7 @@ interface PageBandProps {
 /** Petroleum title band with the amber curve, from the Agronexo prototype. Presentation only. */
 export function PageBand({ eyebrow, title, description, actions, className }: PageBandProps) {
   return (
-    <section className={cn('relative -mx-6 -mt-6 mb-6 overflow-hidden bg-band px-6 pb-7 pt-2 text-band-foreground md:px-8', className)}>
+    <section className={cn('relative -mx-6 -mt-6 mb-6 md:-mx-8 overflow-hidden bg-band px-6 pb-7 pt-2 text-band-foreground md:px-8', className)}>
       <div className="relative z-10 max-w-3xl">
         {eyebrow && <p className="text-sm font-bold text-warning">{eyebrow}</p>}
         <h1 className="mt-0.5 text-[2rem] font-bold leading-tight">{title}</h1>

@@ -5,6 +5,7 @@ const TONES: Record<Tone, string> = {
   ok: 'bg-green-100 text-green-800',
   warn: 'bg-yellow-100 text-yellow-800',
   bad: 'bg-red-100 text-red-800',
+  brand: 'bg-primary/10 text-primary',
   neutral: 'bg-muted text-muted-foreground',
 };
 

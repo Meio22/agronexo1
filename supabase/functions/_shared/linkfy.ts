@@ -28,3 +28,14 @@ export function erroLinkfy(status: number): string {
   if (status === 404) return "O Linkfy não encontrou o endereço da busca. A API pode ter mudado de novo.";
   return `O Linkfy respondeu com erro (${status}). Tente de novo em instantes.`;
 }
+
+// Busca na web (Google): POST /api/search/web, 1 crédito por requisição.
+export const LINKFY_WEB = "https://api.linkfy.io/api/search/web";
+export interface ResultadoWeb { titulo: string; texto: string; url: string; data: string | null }
+/** Resultados da busca na web. Null = formato desconhecido. */
+// deno-lint-ignore no-explicit-any
+export function lerWeb(d: any): ResultadoWeb[] | null {
+  // deno-lint-ignore no-explicit-any
+  const l: any[] | undefined = [d?.organic, d?.results, d?.data?.organic, d?.data?.results, d?.data, d].find(Array.isArray);
+  return l?.map((i) => ({ titulo: String(i?.title ?? ""), texto: String(i?.snippet ?? i?.description ?? ""), url: String(i?.link ?? i?.url ?? ""), data: i?.date ? String(i.date) : null })) ?? null;
+}

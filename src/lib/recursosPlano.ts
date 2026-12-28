@@ -3,7 +3,7 @@ export const GRUPOS_RECURSOS: { grupo: string; itens: string[] }[] = [
   { grupo: 'Produtores', itens: ['Membros', 'Produção', 'Calendário Produtivo', 'Planejamento', 'Resumo produtores'] },
   { grupo: 'Vendas', itens: ['Vendas', 'Contratos', 'Resumo vendas', 'WhatsApp', 'Prospecção via IA', 'Estoque e Logística', 'Financeiro', 'NFe'] },
   { grupo: 'Compras', itens: ['Compras Coletivas'] },
-  { grupo: 'Inteligência de mercado', itens: ['Radar PNAE'] },
+  { grupo: 'Inteligência de mercado', itens: ['Radar PNAE', 'Mapa de Oportunidades'] },
   { grupo: 'Cooperativa e gestão', itens: ['Documentos da Cooperativa', 'App do Cooperado', 'Automações'] },
 ];
 export const RECURSOS = GRUPOS_RECURSOS.flatMap((g) => g.itens);

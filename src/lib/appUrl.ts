@@ -34,6 +34,7 @@ const RESERVED = new Set([
   "marketplace",
   "pnae-guidelines",
   "pnae-cooperativa",
+  "mapa-oportunidades",
   "radar-pnae",
   "pnae-registration",
   "logistics",

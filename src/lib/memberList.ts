@@ -2,7 +2,7 @@
 import type { Member } from '@/types';
 import { normalizeProductName } from '@/utils/productKey';
 
-export type Tone = 'ok' | 'warn' | 'bad' | 'neutral';
+export type Tone = 'ok' | 'warn' | 'bad' | 'brand' | 'neutral';
 
 export const CAF_WARN_DAYS = 60;
 export type CafCode = 'ok' | 'vence' | 'vencida' | 'sem_validade' | 'sem_numero';

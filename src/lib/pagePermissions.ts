@@ -35,6 +35,7 @@ export const AVAILABLE_PAGES: PermissionPage[] = [
   { route: '/marketplace', name: 'Marketplace' },
   { route: '/compras-coletivas', name: 'Compras Coletivas' },
   { route: '/pnae-cooperativa', name: 'Radar PNAE' },
+  { route: '/mapa-oportunidades', name: 'Mapa de Oportunidades' },
   { route: '/documentos-cooperativa', name: 'Documentos da Cooperativa' },
   { route: '/notifications', name: 'Notificações' },
   { route: '/automacoes', name: 'Automações' },

@@ -11,7 +11,7 @@ import { OrganizationSwitcher } from '@/components/OrganizationSwitcher';
 import { BuscaGeral } from '@/components/layout/BuscaGeral';
 import { useTema } from '@/hooks/useTema';
 import { WeatherWidget } from '@/components/WeatherWidget';
-import { Users, Zap, BarChart3, ChartPie, Moon, Sun, Wheat, FileText, Truck, DollarSign, Store, Settings, LogOut, Shield, Activity, Package, Building2, Calendar, CalendarRange, BookOpen, MessageSquare, Landmark, ShoppingBag, FileCheck, ShoppingCart, Bell, Smartphone, Receipt, Radar } from 'lucide-react';
+import { Users, Zap, BarChart3, ChartPie, Moon, Sun, Wheat, FileText, Truck, DollarSign, Store, Settings, LogOut, Shield, Activity, Package, Building2, Calendar, CalendarRange, BookOpen, MessageSquare, Landmark, ShoppingBag, FileCheck, ShoppingCart, Bell, Smartphone, Receipt, MapPinned, Radar } from 'lucide-react';
 
 
 import { Link, useLocation } from 'react-router-dom';
@@ -81,6 +81,10 @@ const Layout = ({
     icon: Radar,
     label: 'Radar PNAE',
     path: '/pnae-cooperativa'
+  }, {
+    icon: MapPinned,
+    label: 'Mapa de Oportunidades',
+    path: '/mapa-oportunidades'
   }, {
     icon: Truck,
     label: 'Estoque e Logística',
