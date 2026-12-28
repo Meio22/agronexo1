@@ -1,6 +1,7 @@
-// Recebe os avisos de cobrança do Asaas. Público, mas só aceita com o token combinado em ASAAS_WEBHOOK_TOKEN.
+// Recebe os avisos de cobrança e de nota fiscal do Asaas. Público, mas só aceita com o token combinado em ASAAS_WEBHOOK_TOKEN.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { asaas, type Destino, enviarBoleto, gravarBoleto } from "../_shared/asaas.ts";
+import { enviarSePronta, gravarNota, lerNota, notaDoAviso, notaDoPagamento } from "../_shared/notasAsaas.ts";
 
 const ok = (b: unknown = { received: true }, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
@@ -36,6 +37,26 @@ async function destino(sb: SupabaseClient, p: any): Promise<Destino | null> {
   return data;
 }
 
+/** Continua depois da resposta: o Asaas espera poucos segundos pelo 200. */
+async function depois(f: () => Promise<unknown>) {
+  const t = f().catch((e) => console.error("depois do aviso", e));
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(t); else await t;
+}
+
+/** Avisos de nota fiscal. Como nas cobranças, vale a situação atual no Asaas, e o aviso só se a consulta falhar. */
+// deno-lint-ignore no-explicit-any
+async function avisoDeNota(sb: SupabaseClient, aviso: any): Promise<Response> {
+  const id = await notaDoAviso(sb, aviso);
+  if (!id) return ok({ ignored: true });
+  let inv = aviso;
+  try { inv = await lerNota(aviso.id); } catch (e) { console.error("consulta da nota", e instanceof Error ? e.message : e); }
+  const r = await gravarNota(sb, id, inv);
+  if (r.ficouPronta) await depois(() => enviarSePronta(sb, r));
+  return ok();
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return ok({ error: "método" }, 405);
   const token = Deno.env.get("ASAAS_WEBHOOK_TOKEN")?.trim();
@@ -43,8 +64,9 @@ Deno.serve(async (req) => {
   try {
     const corpo = await req.json().catch(() => null);
     const evento = String(corpo?.event || "");
-    if (!evento.startsWith("PAYMENT_") || typeof corpo?.payment?.id !== "string") return ok();
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    if (evento.startsWith("INVOICE_") && typeof corpo?.invoice?.id === "string") return await avisoDeNota(sb, corpo.invoice);
+    if (!evento.startsWith("PAYMENT_") || typeof corpo?.payment?.id !== "string") return ok();
     const conhecido = await sb.from("cobrancas_boletos").select("id, cooperativa_id, assinatura_id, email_destino, total_parcelas").eq("asaas_payment_id", corpo.payment.id).maybeSingle();
     if (conhecido.error) throw conhecido.error;
     const dono = conhecido.data ?? await destino(sb, corpo.payment);
@@ -58,11 +80,10 @@ Deno.serve(async (req) => {
     }
     const boleto = await gravarBoleto(sb, p, dono);
     // Só os boletos gerados pela assinatura saem daqui. Nos emitidos pela tela, é ela que envia, se o gestor marcou.
-    if (evento === "PAYMENT_CREATED" && p.subscription) {
-      const envio = enviarBoleto(sb, boleto.id).catch((e) => console.error("envio", e));
-      // deno-lint-ignore no-explicit-any
-      const rt = (globalThis as any).EdgeRuntime;
-      if (rt?.waitUntil) rt.waitUntil(envio); else await envio;
+    if (evento === "PAYMENT_CREATED" && p.subscription) await depois(() => enviarBoleto(sb, boleto.id));
+    if (["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"].includes(evento) && ["RECEIVED", "CONFIRMED"].includes(boleto.status)) {
+      const emitir = await notaDoPagamento(sb, boleto);
+      if (emitir) await depois(emitir);
     }
     return ok();
   } catch (e) {

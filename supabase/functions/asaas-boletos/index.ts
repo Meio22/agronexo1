@@ -2,13 +2,12 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { Aviso, cooperativa, criarSemDuplicar, deOutroAmbiente, garantirCliente, gravar, type Linha, nomeAmbiente, um } from "../_shared/asaasCliente.ts";
 import { AsaasErro, asaas, asaasAcesso, asaasConfigurado, asaasLista, carnePdf, emLotes, enviarBoleto, gravarBoleto, identificacao, refAssinatura, refBoleto } from "../_shared/asaas.ts";
 import { centavos, type Ciclo, hojeBrasilia, MAX_PARCELAS, primeiroVencimento, problemaRegras, type Regras, VALOR_MINIMO, valorParcela } from "../_shared/cobranca.ts";
-import { cnpjValido, normalizarDocumento } from "../_shared/documento.ts";
 import { emailConfigurado } from "../_shared/email.ts";
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-class Aviso extends Error { constructor(m: string, public status = 400) { super(m); } }
 
 const id = z.string().uuid();
 const email = z.string().trim().toLowerCase().email("Informe um e-mail financeiro válido.");
@@ -40,27 +39,8 @@ const Body = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("send_boleto_email"), boleto_id: id, email: email.optional() }),
   z.object({ acao: z.literal("cancel_boleto"), boleto_id: id, todas: z.boolean().default(false) }),
 ]);
-// deno-lint-ignore no-explicit-any
-type Linha = any;
 
-const um = async (q: PromiseLike<{ data: Linha; error: unknown }>, falta: string): Promise<Linha> => {
-  const { data, error } = await q;
-  if (error) throw error;
-  if (!data) throw new Aviso(falta, 404);
-  return data;
-};
-const gravar = async (q: PromiseLike<{ data: Linha; error: unknown }>): Promise<Linha> => { const { data, error } = await q; if (error) throw error; return data; };
-
-async function cooperativa(sb: SupabaseClient, cid: string) {
-  const org = await um(sb.from("organizations").select("id, name, cnpj, phone").eq("id", cid).maybeSingle(), "Cooperativa não encontrada.");
-  const cnpj = normalizarDocumento(org.cnpj);
-  if (!cnpj) throw new Aviso(`${org.name} está sem CNPJ. Preencha em Organizações > Abrir > Dados cadastrais.`, 422);
-  if (!cnpjValido(cnpj)) throw new Aviso(`O CNPJ de ${org.name} não é válido. Corrija em Organizações > Abrir > Dados cadastrais.`, 422);
-  return { ...org, cnpj };
-}
 const exigeRegras = (x: Regras, v: number) => { const p = problemaRegras(x, v); if (p) throw new Aviso(p, 422); };
-const deOutroAmbiente = (x: Linha) => !!x.ambiente && x.ambiente !== asaasAcesso().ambiente;
-const nomeAmbiente = (a: string) => (a === "producao" ? "produção" : "teste");
 /** Regras no formato do Asaas. Com limpar, manda zero no que não é usado, para apagar o que havia antes. */
 const regrasAsaas = (x: Regras, limpar = false) => ({
   ...(x.desconto ? { discount: x.desconto } : limpar ? { discount: { value: 0, dueDateLimitDays: 0, type: "FIXED" } } : {}),
@@ -69,37 +49,7 @@ const regrasAsaas = (x: Regras, limpar = false) => ({
 });
 const exigeMinimo = (v: number) => { if (v < VALOR_MINIMO) throw new Aviso(`O valor mínimo de um boleto é R$ ${VALOR_MINIMO},00.`, 422); };
 
-/** Acha ou cria o cliente no ambiente atual e guarda o código. Com mudarEmail, o e-mail financeiro passa a valer também para os avisos do próprio Asaas. */
-async function garantirCliente(sb: SupabaseClient, org: Linha, mail: string, mudarEmail: boolean): Promise<string> {
-  const { ambiente } = asaasAcesso();
-  const salvo = await gravar(sb.from("asaas_clientes").select("asaas_customer_id").eq("cooperativa_id", org.id).eq("ambiente", ambiente).maybeSingle());
-  let c: Linha = null;
-  if (salvo) {
-    try { c = await asaas("GET", `/customers/${salvo.asaas_customer_id}`); } catch (e) { if (!(e instanceof AsaasErro && e.status === 404)) throw e; }
-    if (c?.deleted) c = null;
-  }
-  const achar = async () => (await asaas("GET", `/customers?externalReference=${org.id}&limit=10`))?.data?.find((x: Linha) => !x.deleted) ?? null;
-  c ??= await achar();
-  const dados = { name: org.name, cpfCnpj: org.cnpj, notificationDisabled: false };
-  if (!c) c = await criarSemDuplicar(() => asaas("POST", "/customers", { ...dados, email: mail, externalReference: org.id }), achar);
-  else if (c.name !== org.name || normalizarDocumento(c.cpfCnpj) !== org.cnpj || c.notificationDisabled || (mudarEmail && c.email !== mail))
-    await asaas("PUT", `/customers/${c.id}`, { ...dados, email: mudarEmail ? mail : c.email || mail });
-  if (c.id !== salvo?.asaas_customer_id) await gravar(sb.from("asaas_clientes").upsert({ cooperativa_id: org.id, ambiente, asaas_customer_id: c.id, updated_at: new Date().toISOString() }));
-  return c.id;
-}
-
 const acharAssinatura = async (aid: string) => (await asaas("GET", `/subscriptions?externalReference=${encodeURIComponent(refAssinatura(aid))}&limit=10`))?.data?.find((x: Linha) => !x.deleted) ?? null;
-
-/** Cria e, se o Asaas não responder, confere se criou mesmo assim antes de dar erro. */
-async function criarSemDuplicar(criar: () => Promise<Linha>, achar: () => Promise<Linha>): Promise<Linha> {
-  try { return await criar(); } catch (e) {
-    if (!(e instanceof AsaasErro && e.incerto)) throw e;
-    // Se nem a consulta responder, continua valendo o erro incerto
-    const achado = await achar().catch(() => null);
-    if (achado) return achado;
-    throw e;
-  }
-}
 
 /** Traz os boletos da assinatura para o banco e envia os que ainda não foram enviados. */
 async function puxarBoletos(sb: SupabaseClient, a: Linha): Promise<{ total: number; erroEmail: string | null }> {

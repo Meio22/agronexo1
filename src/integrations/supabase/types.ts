@@ -4572,6 +4572,8 @@ export type Database = {
       organizations: {
         Row: {
           address: string | null
+          address_complement: string | null
+          address_number: string | null
           app_display_name: string | null
           app_features: Json
           app_primary_color: string | null
@@ -4593,6 +4595,7 @@ export type Database = {
           member_quota_installments: number
           member_quota_value: number | null
           name: string
+          neighborhood: string | null
           org_type: Database["public"]["Enums"]["org_type"]
           phone: string | null
           settings: Json | null
@@ -4604,6 +4607,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           address?: string | null
+          address_complement?: string | null
+          address_number?: string | null
           app_display_name?: string | null
           app_features?: Json
           app_primary_color?: string | null
@@ -4625,6 +4630,7 @@ export type Database = {
           member_quota_installments?: number
           member_quota_value?: number | null
           name: string
+          neighborhood?: string | null
           org_type?: Database["public"]["Enums"]["org_type"]
           phone?: string | null
           settings?: Json | null
@@ -4635,6 +4641,8 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          address_complement?: string | null
+          address_number?: string | null
           app_display_name?: string | null
           app_features?: Json
           app_primary_color?: string | null
@@ -4656,6 +4664,7 @@ export type Database = {
           member_quota_installments?: number
           member_quota_value?: number | null
           name?: string
+          neighborhood?: string | null
           org_type?: Database["public"]["Enums"]["org_type"]
           phone?: string | null
           settings?: Json | null

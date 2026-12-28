@@ -24,7 +24,7 @@ const lastMonths = (n: number) => {
   const [y, m] = currentMonth().split('-').map(Number);
   return Array.from({ length: n }, (_, i) => { const d = new Date(y, m - 1 - (n - 1 - i), 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
 };
-const FIELDS: [string, string][] = [['name', 'Nome'], ['cnpj', 'CNPJ'], ['address', 'Endereço'], ['city', 'Município'], ['state', 'UF'], ['zip_code', 'CEP'], ['phone', 'Telefone'], ['email', 'E-mail'], ['logo_url', 'Logo (link)'], ['legal_rep_name', 'Representante legal'], ['legal_rep_cpf', 'CPF do representante'], ['bank_name', 'Banco'], ['bank_branch', 'Agência'], ['bank_account', 'Conta']];
+const FIELDS: [string, string][] = [['name', 'Nome'], ['cnpj', 'CNPJ'], ['address', 'Endereço (rua, avenida, sítio)'], ['address_number', 'Número (S/N se não houver)'], ['address_complement', 'Complemento'], ['neighborhood', 'Bairro ou comunidade'], ['city', 'Município'], ['state', 'UF'], ['zip_code', 'CEP'], ['phone', 'Telefone'], ['email', 'E-mail'], ['logo_url', 'Logo (link)'], ['legal_rep_name', 'Representante legal'], ['legal_rep_cpf', 'CPF do representante'], ['bank_name', 'Banco'], ['bank_branch', 'Agência'], ['bank_account', 'Conta']];
 const TIPO: Record<string, string> = { cooperativa: 'Cooperativa', associacao: 'Associação', prefeitura: 'Prefeitura' };
 
 const Stat = ({ label, value }: { label: string; value: any }) => (
